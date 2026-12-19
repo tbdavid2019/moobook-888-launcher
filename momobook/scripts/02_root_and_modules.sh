@@ -48,10 +48,14 @@ if [ "${MOMO_FORCE_BACKUP_MISMATCH:-0}" != "1" ]; then
   if [ -f "$BACKUP_DIR/panel_type.txt" ]; then
     BAK_PANEL="$(tr -d '\r\n' < "$BACKUP_DIR/panel_type.txt")"
     [ "$BAK_PANEL" = "$PANEL_TYPE" ] || die "備份面板類型 ($BAK_PANEL) 與目前裝置 ($PANEL_TYPE) 不符！禁止跨黑白／彩色機刷寫 boot。"
+  else
+    log_warn "舊版備份缺少 panel_type.txt，略過面板比對（建議確認該備份確屬此台 $PANEL_TYPE 裝置）。"
   fi
   if [ -f "$BACKUP_DIR/fota_version.txt" ]; then
     BAK_FOTA="$(tr -d '\r\n' < "$BACKUP_DIR/fota_version.txt")"
     [ "$BAK_FOTA" = "$CURRENT_FOTA" ] || die "備份韌體版本 ($BAK_FOTA) 與目前裝置 ($CURRENT_FOTA) 不符！禁止跨韌體版本刷寫 boot。"
+  else
+    log_warn "舊版備份缺少 fota_version.txt，略過韌體比對（目前裝置韌體：$CURRENT_FOTA）。"
   fi
   if [ -f "$BACKUP_DIR/slot_suffix.txt" ]; then
     BAK_SLOT="$(tr -d '\r\n' < "$BACKUP_DIR/slot_suffix.txt")"
@@ -61,6 +65,13 @@ fi
 
 RAW_BOOT="$BACKUP_DIR/${BOOT_PART}.img"
 verify_android_boot_magic "$RAW_BOOT"
+if [ -f "$BACKUP_DIR/partitions_sha256.txt" ]; then
+  BAK_BOOT_SHA="$(awk -v f="${BOOT_PART}.img" '$2 == f {print $1}' "$BACKUP_DIR/partitions_sha256.txt" | head -n1)"
+  if [ -n "$BAK_BOOT_SHA" ]; then
+    CUR_BOOT_SHA="$(shasum -a 256 "$RAW_BOOT" | awk '{print $1}')"
+    [ "$BAK_BOOT_SHA" = "$CUR_BOOT_SHA" ] || die "$RAW_BOOT 與 partitions_sha256.txt 雜湊不符（檔案可能已損毀）！請重新執行 01_backup_device.sh。"
+  fi
+fi
 
 log_info "使用備份映像：$RAW_BOOT"
 adb_s wait-for-device

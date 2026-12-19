@@ -54,9 +54,6 @@ object PanelProfileRules {
         if (hasRkcfaLib) {
             return PanelDetectionResult(PanelType.COLOR, "偵測到 Rockchip CFA 彩色函式庫")
         }
-        if (colorSaturation.isNotBlank() || colorLuminance.isNotBlank() || colorDepth.isNotBlank() || rkcfaContgain.isNotBlank()) {
-            return PanelDetectionResult(PanelType.COLOR, "偵測到系統彩色電子紙參數 (mogu.color / rkcfa)")
-        }
         if ("EC070KC1" in waveformUpper || "KC1C1" in waveformUpper) {
             return PanelDetectionResult(PanelType.COLOR, "偵測到彩色面板波形 ($waveformVersion)")
         }
@@ -69,6 +66,12 @@ object PanelProfileRules {
         }
         if (hasEbcSysfs && "ed070" in waveformUpper.lowercase(Locale.ROOT)) {
             return PanelDetectionResult(PanelType.MONOCHROME, "偵測到單色 E-Ink 面板波形 ($waveformVersion)")
+        }
+
+        val hasNonZeroColorProp = listOf(colorSaturation, colorLuminance, colorDepth, rkcfaContgain)
+            .any { val v = it.trim(); v.isNotEmpty() && v != "0" }
+        if (hasNonZeroColorProp) {
+            return PanelDetectionResult(PanelType.COLOR, "偵測到系統彩色電子紙參數 (mogu.color / rkcfa)")
         }
 
         return PanelDetectionResult(null, "無法自動判斷黑白版或彩色版，請手動選擇機型")

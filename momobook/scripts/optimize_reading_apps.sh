@@ -94,6 +94,7 @@ if [ "$WITH_KEYS" -eq 1 ]; then
   log_info "安裝實體音量鍵翻頁（gpio-keys 熱重映）..."
   adb_s push "$MOMO_DIR/tweaks/keys/gpio-keys.kl" /data/local/tmp/gpio-keys.kl >/dev/null
   adb_s push "$MOMO_DIR/tweaks/keys/momo-keys.sh" /data/local/tmp/momo-keys.sh >/dev/null
+  adb_s shell "/debug_ramdisk/su -c 'pkill -f \"/data/adb/service.d/[m]omo-keys.sh\" 2>/dev/null || true'"
   adb_s shell "/debug_ramdisk/su -c '
     mkdir -p /data/system/devices/keylayout /data/adb/service.d
     cp /data/local/tmp/gpio-keys.kl /data/system/devices/keylayout/gpio-keys.kl
@@ -105,7 +106,6 @@ if [ "$WITH_KEYS" -eq 1 ]; then
     echo gpio-keys > /sys/bus/platform/drivers/gpio-keys/unbind 2>/dev/null || true
     sleep 1
     echo gpio-keys > /sys/bus/platform/drivers/gpio-keys/bind 2>/dev/null || true
-    pkill -f "/data/adb/service.d/momo-keys.sh" 2>/dev/null || true
     nohup sh /data/adb/service.d/momo-keys.sh >/dev/null 2>&1 &
   '"
 fi

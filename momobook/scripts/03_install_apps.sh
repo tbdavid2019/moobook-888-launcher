@@ -83,7 +83,7 @@ am force-stop com.abupdate.fota_demo_iot
 # Factory com.moan.momoeinkreader/.HomeActivity has no CATEGORY_DEFAULT and must NOT be disabled;
 # com.android.settings/.FallbackHome is Android's standard boot fallback and is benign.
 HOME_RESOLVED="$(adb_s shell 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | tail -n1 | tr -d '\r')"
-DEFAULT_HOMES="$(adb_s shell 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | grep -E '^  [^ ]+/' | grep -v 'com\.android\.settings/\.FallbackHome' | tr -d '\r' || true)"
+DEFAULT_HOMES="$(adb_s shell 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | grep -E '^[[:space:]]*[^[:space:]]+/' | sed 's/^[[:space:]]*//' | grep -v '^com\.android\.settings/\.FallbackHome$' | tr -d '\r' || true)"
 DEFAULT_HOME_COUNT="$(printf '%s\n' "$DEFAULT_HOMES" | sed '/^$/d' | wc -l | tr -d ' ')"
 
 if printf '%s' "$HOME_RESOLVED" | grep -q 'ResolverActivity' || [ "$DEFAULT_HOME_COUNT" -gt 1 ]; then

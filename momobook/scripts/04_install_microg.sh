@@ -36,12 +36,24 @@ adb_s shell "/debug_ramdisk/su -c '
 rm -f /data/local/tmp/Vector.zip /data/local/tmp/microG_Installer_Revived.zip
 '"
 
+reboot_and_wait() {
+  local old_boot_id new_boot_id
+  old_boot_id="$(adb_s shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n' || true)"
+  adb_s reboot
+  sleep 4
+  adb_s wait-for-device
+  while true; do
+    new_boot_id="$(adb_s shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n' || true)"
+    if [ -n "$new_boot_id" ] && [ "$new_boot_id" != "$old_boot_id" ] && \
+       [ "$(adb_s shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
+      break
+    fi
+    sleep 2
+  done
+}
+
 log_info "第一次重開機以載入 Zygisk 與 Vector..."
-adb_s reboot
-adb_s wait-for-device
-until [ "$(adb_s shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
-  sleep 2
-done
+reboot_and_wait
 
 log_info "啟用 FakeGApps 並指定系統框架作用域 system/0..."
 adb_s shell "/debug_ramdisk/su -c '
@@ -50,11 +62,7 @@ adb_s shell "/debug_ramdisk/su -c '
 '"
 
 log_info "第二次重開機以掛載 FakeGApps 至 system_server..."
-adb_s reboot
-adb_s wait-for-device
-until [ "$(adb_s shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
-  sleep 2
-done
+reboot_and_wait
 
 log_info "授予 microG 權限與省電白名單..."
 adb_s shell "/debug_ramdisk/su -c '

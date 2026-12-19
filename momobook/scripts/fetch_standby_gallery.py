@@ -127,9 +127,10 @@ def push_gallery(gallery_dir: Path, apply_name: str | None = None) -> None:
         tmp_remote = "/data/local/tmp/standby_apply.png"
         subprocess.run(["adb", "-s", serial, "push", str(target), tmp_remote], check=True)
         apply_cmd = (
+            f"OWNER=$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0) && "
             f"cp {tmp_remote} /data/mogu/1315464001.png && "
-            f"chown u0_a98:u0_a98 /data/mogu/1315464001.png && "
-            f"chmod 777 /data/mogu/1315464001.png && "
+            f"chown $OWNER /data/mogu/1315464001.png && "
+            f"chmod 644 /data/mogu/1315464001.png && "
             f"restorecon /data/mogu/1315464001.png && "
             f"rm -f {tmp_remote}"
         )
