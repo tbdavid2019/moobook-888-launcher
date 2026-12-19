@@ -27,7 +27,7 @@
 - **第二台機器與黑白／彩色機型重要注意事項**：
   - 每次開始前務必重新讀取新機的 `adb devices -l` 序號、`ro.boot.slot_suffix`（`_a` 或 `_b`）與 `ro.fota.version`（`V02` 需先 OTA 至 `V05` 才會開啟工程模式 ADB；高於 `V06` 需先停下確認）。
   - 腳本與 `molauncher` App 會自動偵測 **黑白版（EPD108 A03）** vs **彩色版（ME0701-C-N A06 / Kaleido 3）**；若偵測結果不明確，會主動詢問使用者確認，切勿跨型號刷寫他人 `boot` 映像。
-  - **禁止同時啟用兩個「第三方 `CATEGORY_DEFAULT`」HOME 桌面 App**：例如同時啟用 Olauncher 與 `molauncher` 會使 HOME 解析落入 `ResolverActivity` 並導致 `system_server` 反覆當機重啟（若要更換第三方桌面，請於同一行 `adb shell` 指令中停用舊桌面並啟用新桌面）。**原廠 `com.moan.momoeinkreader/.HomeActivity` 未宣告 `CATEGORY_DEFAULT`、`com.android.settings/.FallbackHome` 僅為開機過渡，兩者皆不會與 `molauncher` 衝突，切勿停用原廠書城**；安裝完成後請以 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME` 確認指向 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`（而非 `ResolverActivity`）。
+  - **禁止同時啟用兩個「第三方 `CATEGORY_DEFAULT`」HOME 桌面 App**：例如同時啟用 Olauncher 與 `molauncher` 會使 HOME 解析落入 `ResolverActivity` 並導致 `system_server` 反覆當機重啟（若要更換第三方桌面，請於同一行 `adb shell` 指令中停用舊桌面並啟用新桌面）。**原廠 `com.moan.momoeinkreader/.HomeActivity` 未宣告 `CATEGORY_DEFAULT`、`com.android.settings/.FallbackHome` 僅為開機過渡，兩者皆不會與 `molauncher` 衝突，切勿停用原廠書城**；安裝完成後請以 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 確認指向 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`（而非 `ResolverActivity`）。
 
 ---
 
@@ -58,7 +58,7 @@ momoBOOK 出廠系統預設封鎖一般 Android 的「開發人員選項／USB �
 ### 3. 第三步：嚴格遵守防變磚與動態偵測規範
 - **禁止寫死裝置參數與跨刷映像**：腳本會自動讀取連線裝置的 `SERIAL`、`SLOT`（`_a`／`_b`）與 `PANEL_TYPE`，絕對不可硬編碼特定序號／槽位，更不可將黑白機 `boot` 刷到彩色機（或反之）；若彩色 `A06` 需自訂 Loader，可設定 `MOMO_CUSTOM_LOADER=<路徑>`。
 - **先備份驗證，再刷寫**：必須先於 Maskrom 透過 RAM-only 修補版 Loader 讀出所有關鍵分區（不可寫入 U-Boot），並確認自己機器的 `boot${SLOT}.img` 大小正確、檔頭為 `"ANDROID!"` 且已產出 SHA-256 校驗檔後，才可修補並刷回 `boot`。
-- **刷回必驗證 & 危險參數禁區**：寫入修補後的 `boot` 後必須 `read-partition` 讀回比對 SHA-256 完全相符才可 `reboot`。**絕對禁止觸碰 `pmic_vcom`、`persist.sys.mogu.refresh_type=4`、`persist.vendor.rkcfa.decolor=1`；絕對禁止同時啟用兩個第三方 `CATEGORY_DEFAULT` HOME 桌面（會觸發 `ResolverActivity` 導致 `system_server` crash-loop）。原廠 `com.moan.momoeinkreader/.HomeActivity`（無 `CATEGORY_DEFAULT`）與 `com.android.settings/.FallbackHome` 不會造成衝突，切勿停用原廠書城**；安裝 `molauncher` 後務必驗證 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME` 解析結果為 `local.momobook.dashboard/...`（不可為 `ResolverActivity`）。
+- **刷回必驗證 & 危險參數禁區**：寫入修補後的 `boot` 後必須 `read-partition` 讀回比對 SHA-256 完全相符才可 `reboot`。**絕對禁止觸碰 `pmic_vcom`、`persist.sys.mogu.refresh_type=4`、`persist.vendor.rkcfa.decolor=1`；絕對禁止同時啟用兩個第三方 `CATEGORY_DEFAULT` HOME 桌面（會觸發 `ResolverActivity` 導致 `system_server` crash-loop）。原廠 `com.moan.momoeinkreader/.HomeActivity`（無 `CATEGORY_DEFAULT`）與 `com.android.settings/.FallbackHome` 不會造成衝突，切勿停用原廠書城**；安裝 `molauncher` 後務必驗證 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 解析結果為 `local.momobook.dashboard/...`（不可為 `ResolverActivity`）。
 - **保護隱私與收尾**：帳號密碼與 HA Token 一律由人類自行輸入／保存，不寫進任何檔案或倉庫。**務必先保持 USB 偵錯開啟，直到確認 `resolve-activity` 正確、按 Home 正常且重開機一次無異常後**，再提醒人類關閉 USB 偵錯（因 `overlay.d/momo.rc` 會讓 ADB shell 永久擁有 root）。
 - **卡機救援與收尾驗收**：若 USB 卡在 Loader 無回應，指引人類**長按實體電源鍵約 15～20 秒**強制重啟；全部完成後執行 `./momobook/scripts/verify_device.sh` 逐項驗收。
 
@@ -310,16 +310,19 @@ adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s SERIAL install -r koreader-android-arm64-*.apk
 adb -s SERIAL install -r com.aurora.store_77.apk
 
-# 設定 molauncher 為預設主畫面、授予小工具綁定權限，並停用原廠 FOTA 更新彈窗
+# 設定 molauncher 為預設主畫面、授予小工具／檔案／設定權限，並停用原廠 FOTA 更新彈窗
 # （切勿停用原廠 com.moan.momoeinkreader，它未宣告 CATEGORY_DEFAULT 不會與 molauncher 衝突）
 adb -s SERIAL shell "/debug_ramdisk/su -c '
 cmd package set-home-activity local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity
 appwidget grantbind --package local.momobook.dashboard --user 0
+pm grant local.momobook.dashboard android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
+appops set local.momobook.dashboard MANAGE_EXTERNAL_STORAGE allow 2>/dev/null || true
 pm disable-user --user 0 com.abupdate.fota_demo_iot
+pm disable-user --user 0 android.rockchip.update.service 2>/dev/null || true
 am force-stop com.abupdate.fota_demo_iot
 '"
 # 驗證預設 HOME 解析結果須為 local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity（不可為 ResolverActivity）
-adb -s SERIAL shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+adb -s SERIAL shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT
 ```
 
 > **若先前已安裝其他第三方桌面（如 Olauncher）**：切勿同時啟用兩個第三方 `CATEGORY_DEFAULT` 桌面；請在同一行 `adb shell` 指令中停用舊第三方桌面（例如 `pm disable-user --user 0 app.olauncher`）再驗證 `resolve-activity` 不是 `ResolverActivity`。若僅需單獨安裝 `molauncher`（不重裝其他 App），直接執行上方 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 與權限設定指令即可。
@@ -386,9 +389,9 @@ adb -s SERIAL shell "am force-stop org.koreader.launcher"
    adb -s SERIAL push microG_Installer_Revived_v0.3.18.zip /data/local/tmp/
 
    adb -s SERIAL shell "/debug_ramdisk/su -c '
-   magisk --install-module /data/local/tmp/Vector-v2.2-3080-Release.zip
-   magisk --install-module /data/local/tmp/microG_Installer_Revived_v0.3.18.zip
-   magisk --sqlite \"INSERT OR REPLACE INTO settings (key,value) VALUES(\\\"zygisk\\\", 1)\"
+   /debug_ramdisk/magisk --install-module /data/local/tmp/Vector-v2.2-3080-Release.zip
+   /debug_ramdisk/magisk --install-module /data/local/tmp/microG_Installer_Revived_v0.3.18.zip
+   /debug_ramdisk/magisk --sqlite \"INSERT OR REPLACE INTO settings (key,value) VALUES('\''zygisk'\'', 1)\"
    rm -f /data/local/tmp/Vector-v2.2-3080-Release.zip /data/local/tmp/microG_Installer_Revived_v0.3.18.zip
    '"
    adb -s SERIAL reboot
@@ -503,9 +506,10 @@ adb -s SERIAL shell "/debug_ramdisk/su -c '
 mkdir -p /sdcard/Wallpaper
 cp /data/local/tmp/standby_calendar.png /sdcard/Wallpaper/dgpa_calendar.png
 chmod 660 /sdcard/Wallpaper/dgpa_calendar.png
+OWNER=\$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0)
 cp /data/local/tmp/standby_calendar.png /data/mogu/1315464001.png
-chown u0_a98:u0_a98 /data/mogu/1315464001.png
-chmod 777 /data/mogu/1315464001.png
+chown \$OWNER /data/mogu/1315464001.png
+chmod 644 /data/mogu/1315464001.png
 restorecon /data/mogu/1315464001.png
 rm -f /data/local/tmp/standby_calendar.png
 '"
@@ -513,7 +517,7 @@ rm -f /data/local/tmp/standby_calendar.png
 
 > 若日後要恢復原廠 `momoBOOK` 待機畫面，只需在桌面「全部 App」開啟原廠設定（`com.moan.setting`）重選系統桌布，或將 `/vendor/media/standby.png` 複製回 `/data/mogu/1315464001.png` 即可。
 
-> **若使用於彩色電子紙主機（Kaleido 3）**：[prepare_eink_standby.py](scripts/prepare_eink_standby.py) 另支援 `--mode kaleido3 --size WxH`（套用 R3 配方：對比 `1.20`、亮度 `0.985`、亮度層銳化 `1.8x`，不提亮暗部、不增豔、不抬高黑位）；完整彩色機注意事項見 [docs/EINK_DESIGN.md](../docs/EINK_DESIGN.md)，切勿將本資料夾之單色 momoBOOK `boot` / SPL 刷機腳本跨刷至彩色機型。
+> **若使用於彩色電子紙主機（Kaleido 3）**：[prepare_eink_standby.py](scripts/prepare_eink_standby.py) 另支援 `--mode kaleido3 --size WxH`（套用 R3 配方：對比 `1.20`、亮度 `0.985`、亮度層銳化 `1.8x`，不提亮暗部、不增豔、不抬高黑位）；完整彩色機注意事項見 [docs/EINK_DESIGN.md](../docs/EINK_DESIGN.md)。彩色版 momoBOOK（A06）須備份並只修補自己機器的 `boot`，切勿跨型號／跨韌體混刷他人 `boot` 映像，亦不可將 momoBOOK RK3566 腳本用於非 momoBOOK 品牌之彩色閱讀器。
 
 ---
 
@@ -527,17 +531,18 @@ getprop ro.build.type                 # 應為 userdebug
 echo pkg=[\$(getprop ro.launcher.package.name)]  # 應為 []
 /debug_ramdisk/su -c 'id; /debug_ramdisk/magisk -v; ls /data/adb/modules; free -m'
 dumpsys webviewupdate | grep -E 'Current WebView package|Valid package'
-cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME   # 須為 local.momobook.dashboard/...，不可為 ResolverActivity
+cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT   # 須為 local.momobook.dashboard/...，不可為 ResolverActivity
 pm list packages -d --user 0
 "
 ```
 
 ### 還原原廠
-- **停用模組與還原桌面**：
+- **停用模組與還原原廠桌面**（停用 `momo_open_zram` 後系統會恢復 `ro.launcher.*` 指向原廠 `com.moan.momoeinkreader/.HomeActivity`，並一併停用或移除 `molauncher`）：
   ```sh
   adb -s SERIAL shell "/debug_ramdisk/su -c '
-  cmd package set-home-activity com.moan.momoeinkreader/.HomeActivity
+  pm disable-user --user 0 local.momobook.dashboard 2>/dev/null || true
   pm default-state --user 0 com.abupdate.fota_demo_iot
+  pm default-state --user 0 android.rockchip.update.service 2>/dev/null || true
   touch /data/adb/modules/momo_open_zram/disable /data/adb/modules/momo_webview/disable
   '"
   adb -s SERIAL reboot

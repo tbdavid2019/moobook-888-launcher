@@ -82,16 +82,17 @@ am force-stop com.abupdate.fota_demo_iot
 # Only multiple third-party CATEGORY_DEFAULT HOME launchers (causing ResolverActivity) crash system_server.
 # Factory com.moan.momoeinkreader/.HomeActivity has no CATEGORY_DEFAULT and must NOT be disabled;
 # com.android.settings/.FallbackHome is Android's standard boot fallback and is benign.
-HOME_RESOLVED="$(adb_s shell 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' | tail -n1 | tr -d '\r')"
-DEFAULT_HOMES="$(adb_s shell 'cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT --brief' | grep -E '^  [^ ]+/' | grep -v 'com\.android\.settings/\.FallbackHome' | tr -d '\r' || true)"
+HOME_RESOLVED="$(adb_s shell 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | tail -n1 | tr -d '\r')"
+DEFAULT_HOMES="$(adb_s shell 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | grep -E '^  [^ ]+/' | grep -v 'com\.android\.settings/\.FallbackHome' | tr -d '\r' || true)"
 DEFAULT_HOME_COUNT="$(printf '%s\n' "$DEFAULT_HOMES" | sed '/^$/d' | wc -l | tr -d ' ')"
 
 if printf '%s' "$HOME_RESOLVED" | grep -q 'ResolverActivity' || [ "$DEFAULT_HOME_COUNT" -gt 1 ]; then
   log_warn "偵測到預設 HOME 解析衝突（$HOME_RESOLVED）或同時啟用多個第三方 CATEGORY_DEFAULT 桌面！"
   log_warn "momoBOOK 同時啟用兩個第三方 HOME 桌面會觸發 ResolverActivity 導致 system_server 反覆重啟："
   printf '%s\n' "$DEFAULT_HOMES" >&2
-  log_warn "請保留 USB 偵錯開啟，並先停用其他第三方桌面（切勿停用原廠 com.moan.momoeinkreader）："
+  log_warn "請保持 USB 偵錯開啟，並立即停用其他第三方桌面（切勿停用原廠 com.moan.momoeinkreader）："
   log_warn "  adb shell pm disable-user --user 0 <其他第三方桌面套件名>"
+  die "因偵測到多桌面 HOME 衝突已中止，請先停用衝突的第三方桌面後重試，切勿在未解決前重開機或關閉 USB 偵錯。"
 elif [ "$HOME_RESOLVED" != "local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity" ]; then
   log_warn "預設 HOME 尚未指向 molauncher（目前解析為：$HOME_RESOLVED），請檢查 momo_open_zram 是否已生效並重新執行 set-home-activity。"
 else
@@ -101,7 +102,7 @@ fi
 # 6. Apply HyRead Cromite WebView DanglingPtr crash fix & Readmoo app-link if installed
 if adb_s shell pm path com.hyread.reader.v3 >/dev/null 2>&1; then
   log_info "偵測到 HyRead，套用 Cromite WebView PartitionAllocDanglingPtr 閃退修復並進行 speed 編譯..."
-  adb_s shell 'echo "_ --disable-features=PartitionAllocDanglingPtr" > /data/local/tmp/webview-command-line'
+  adb_s shell 'echo "_ --disable-features=PartitionAllocDanglingPtr" > /data/local/tmp/webview-command-line && chmod 644 /data/local/tmp/webview-command-line'
   adb_s shell am set-debug-app --persistent com.hyread.reader.v3
   adb_s shell cmd package compile -m speed -f com.hyread.reader.v3 >/dev/null 2>&1 || true
 fi

@@ -21,7 +21,7 @@ detect_panel() {
     esac
     return
   fi
-  if [ -f /vendor/lib64/librkcfa.so ] || [ -f /vendor/lib/librkcfa.so ] || [ -n "$(getprop persist.sys.mogu.color_saturation)" ]; then
+  if [ -f /vendor/lib64/librkcfa.so ] || [ -f /vendor/lib/librkcfa.so ]; then
     echo "color"
     return
   fi
@@ -29,9 +29,14 @@ detect_panel() {
   model=$(getprop ro.product.model)
   wf=$(cat /sys/devices/platform/ebc-dev/waveform_version 2>/dev/null)
   case "$fota $model $wf" in
-    *A06*|*ME0701-C*|*EC070KC1*|*color*|*Color*) echo "color"; return ;;
-    *A03*|*ED070*|*ed070*) echo "monochrome"; return ;;
+    *A06*|*a06*|*ME0701-C*|*me0701-c*|*EC070KC1*|*ec070kc1*|*kaleido*|*color*|*Color*) echo "color"; return ;;
+    *A03*|*a03*|*ED070*|*ed070*) echo "monochrome"; return ;;
   esac
+  color_sat=$(getprop persist.sys.mogu.color_saturation)
+  if [ -n "$color_sat" ] && [ "$color_sat" != "0" ]; then
+    echo "color"
+    return
+  fi
   if [ -t 0 ]; then
     echo "無法自動分辨黑白版或彩色版（model=$model fota=$fota）" >&2
     printf "請輸入 1=黑白版  2=彩色版: " >&2

@@ -107,7 +107,7 @@ detect_panel_type() {
 
   local combined
   combined="$(printf '%s %s %s' "$model" "$fota" "$waveform" | tr '[:upper:]' '[:lower:]')"
-  if [ "$has_rkcfa" = "1" ] || [ -n "$color_sat" ] || printf '%s' "$combined" | grep -qE 'me0701-c|_a06_|ec070kc1|kaleido|color'; then
+  if [ "$has_rkcfa" = "1" ] || printf '%s' "$combined" | grep -qE 'me0701-c|_a06_|ec070kc1|kaleido|color'; then
     PANEL_TYPE="color"
     export PANEL_TYPE
     log_info "自動偵測為【彩色版 momoBOOK】(fota=$fota, waveform=$waveform)"
@@ -118,6 +118,13 @@ detect_panel_type() {
     PANEL_TYPE="monochrome"
     export PANEL_TYPE
     log_info "自動偵測為【黑白版 momoBOOK】(fota=$fota, waveform=$waveform)"
+    return 0
+  fi
+
+  if [ -n "$color_sat" ] && [ "$color_sat" != "0" ]; then
+    PANEL_TYPE="color"
+    export PANEL_TYPE
+    log_info "自動偵測為【彩色版 momoBOOK】(color_saturation=$color_sat, fota=$fota)"
     return 0
   fi
 

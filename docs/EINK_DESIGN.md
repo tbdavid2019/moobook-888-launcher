@@ -78,7 +78,9 @@ uvx --from pillow python momobook/scripts/prepare_eink_standby.py --mode kaleido
 ```
 
 ### 4.2 改裝「彩色版主機」的四大開發注意事項
-1. **絕對禁止跨機刷寫單色 `momobook/` 底層腳本**：`momobook/` 的 SPL Loader 修補、`01_backup_device.sh`、`02_root_and_modules.sh`、`momo_open_zram` 模組僅適用單色 `momoBOOK（Moaan EPD108 / RK3566）`。彩色主機僅可共用 `app/` 閱讀桌面 APK 與本指南之圖像公式，切忌跨型號刷寫 `boot` 或 Loader。
+1. **區分「彩色版 momoBOOK（A06 / RK3566）」與「其他品牌彩色閱讀器」，絕對禁止跨機／跨韌體混刷 `boot` 映像**：
+   - `momobook/` 的 `01_backup_device.sh`、`02_root_and_modules.sh` 與 `momo_open_zram` 支援 **momoBOOK 黑白版（EPD108 A03）** 與 **momoBOOK 彩色版（ME0701-C-N A06 / Kaleido 3）**，但必須一律先備份並只修補「該台實機自己讀出的 `boot_${SLOT}.img`」（`02_root_and_modules.sh` 會核對序號、黑白/彩色、韌體版本與槽位）；**絕不可把單色 A03 的 `boot.img` 或跨韌體版本映像刷進彩色 A06**。
+   - 若為**非 momoBOOK 品牌**的其他彩色主機（如 Boox / Kobo / HyRead 等），僅可共用 `app/` 閱讀桌面 APK 與本指南之圖像公式，切忌執行 `momobook/` 底層 RK3566 刷機腳本。
 2. **UI 文字與邊框仍須維持 100% 純黑＋純白底（勿改彩色字）**：Kaleido 3 的色彩層解析度約僅黑白亮度層的一半（約 `150ppi` vs `300ppi`）。若將選單字體、框線或分割線改成彩色或 `#444444` 灰階，會立刻落在彩濾點陣上造成糊邊與彩霧；**只有 App 圖示、閱讀小工具書籍封面與待機圖才使用彩色，文字與框線務必保持 `#000000` / `#1A1A1A`**。
 3. **圖示與書封保留原色（關閉去色濾鏡）**：
    - 在彩色主機使用主題 1／主題 3 時，於「全部 App → 設定」保持關閉「黑白圖示」；若使用主題 2《預言家日報》，可在 `888theme` 關閉「魔法線條向量圖示」直接呈現原色灰階圖（如移植給純彩色機型，`DailyProphetHome` / `AppItem` / `StandbyGallery.kt` 應移除 `setToSaturation(0f)` 飽和度歸零濾鏡，並將 `StandbyGallery.kt` 轉檔管線切換為 R3 配方而非 `4-bit` 灰階抖動）。

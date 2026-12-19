@@ -30,6 +30,35 @@ fi
 
 BACKUP_DIR="${MOMO_BACKUP_DIR:-$BACKUPS_DIR/latest}"
 [ -d "$BACKUP_DIR" ] || die "找不到備份目錄（請先執行 01_backup_device.sh 或指定 MOMO_BACKUP_DIR）。"
+BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
+
+# Guard against cross-device / cross-firmware / cross-slot boot flashing!
+CURRENT_FOTA="$(adb_s shell getprop ro.fota.version | tr -d '\r\n')"
+if [ "${MOMO_FORCE_BACKUP_MISMATCH:-0}" != "1" ]; then
+  if [ -f "$BACKUP_DIR/serial.txt" ]; then
+    BAK_SERIAL="$(tr -d '\r\n' < "$BACKUP_DIR/serial.txt")"
+    [ "$BAK_SERIAL" = "$SERIAL" ] || die "備份序號 ($BAK_SERIAL) 與目前連線裝置 ($SERIAL) 不符！請先對此機執行 01_backup_device.sh，切勿跨機刷寫 boot。"
+  else
+    # Fallback check against directory basename (<SERIAL>-<TIMESTAMP>)
+    case "$(basename "$BACKUP_DIR")" in
+      "${SERIAL}-"*) ;;
+      *) die "備份目錄 ($(basename "$BACKUP_DIR")) 缺少 serial.txt 且名稱與目前裝置序號 ($SERIAL) 不符！請先重新執行 01_backup_device.sh。" ;;
+    esac
+  fi
+  if [ -f "$BACKUP_DIR/panel_type.txt" ]; then
+    BAK_PANEL="$(tr -d '\r\n' < "$BACKUP_DIR/panel_type.txt")"
+    [ "$BAK_PANEL" = "$PANEL_TYPE" ] || die "備份面板類型 ($BAK_PANEL) 與目前裝置 ($PANEL_TYPE) 不符！禁止跨黑白／彩色機刷寫 boot。"
+  fi
+  if [ -f "$BACKUP_DIR/fota_version.txt" ]; then
+    BAK_FOTA="$(tr -d '\r\n' < "$BACKUP_DIR/fota_version.txt")"
+    [ "$BAK_FOTA" = "$CURRENT_FOTA" ] || die "備份韌體版本 ($BAK_FOTA) 與目前裝置 ($CURRENT_FOTA) 不符！禁止跨韌體版本刷寫 boot。"
+  fi
+  if [ -f "$BACKUP_DIR/slot_suffix.txt" ]; then
+    BAK_SLOT="$(tr -d '\r\n' < "$BACKUP_DIR/slot_suffix.txt")"
+    [ "$BAK_SLOT" = "$SLOT" ] || die "備份槽位 ($BAK_SLOT) 與目前槽位 ($SLOT) 不符！請重新備份目前槽位後再刷寫。"
+  fi
+fi
+
 RAW_BOOT="$BACKUP_DIR/${BOOT_PART}.img"
 verify_android_boot_magic "$RAW_BOOT"
 
@@ -98,8 +127,15 @@ until [ "$(adb_s shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
   sleep 2
 done
 
-SU_ID="$(adb_s shell "/debug_ramdisk/su -c id" | tr -d '\r')"
-echo "$SU_ID" | grep -q "uid=0(root)" || die "Root 驗證失敗：$SU_ID"
+SU_ID=""
+for _ in $(seq 1 15); do
+  SU_ID="$(adb_s shell "/debug_ramdisk/su -c id" 2>/dev/null | tr -d '\r' || true)"
+  if echo "$SU_ID" | grep -q "uid=0(root)"; then
+    break
+  fi
+  sleep 2
+done
+echo "$SU_ID" | grep -q "uid=0(root)" || die "Root 驗證失敗（等待 overlay.d/momo.rc 授權逾時）：$SU_ID"
 log_info "Root 驗證成功：$SU_ID"
 
 log_info "補齊 /data/adb/magisk/ 並部署 momo_open_zram 與 momo_webview 模組..."
@@ -114,6 +150,7 @@ mkdir -p /data/adb/magisk /data/adb/modules
 cp -a /data/local/tmp/magisk_env/* /data/adb/magisk/
 chown -R 0:0 /data/adb/magisk
 chmod 755 /data/adb/magisk/*
+[ -f /data/adb/magisk/stub.apk ] && chmod 644 /data/adb/magisk/stub.apk || true
 /debug_ramdisk/magisk --restorecon
 
 mkdir -p /data/local/tmp/momo_modules/momo_webview/system/product/app/webview/oat

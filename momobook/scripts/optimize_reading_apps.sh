@@ -105,6 +105,7 @@ if [ "$WITH_KEYS" -eq 1 ]; then
     echo gpio-keys > /sys/bus/platform/drivers/gpio-keys/unbind 2>/dev/null || true
     sleep 1
     echo gpio-keys > /sys/bus/platform/drivers/gpio-keys/bind 2>/dev/null || true
+    pkill -f "/data/adb/service.d/momo-keys.sh" 2>/dev/null || true
     nohup sh /data/adb/service.d/momo-keys.sh >/dev/null 2>&1 &
   '"
 fi
@@ -141,10 +142,23 @@ if [ "$SETUP_KOREADER" -eq 1 ]; then
     if [ ! -f "$CFG" ]; then
       printf "%s\n" "return {" "}" > "$CFG"
     fi
-    grep -q "txt_preformatted" "$CFG" || sed -i "s/^return {/return {\n    [\"txt_preformatted\"] = 0,/" "$CFG"
-    grep -q "text_lang_fallback" "$CFG" || sed -i "s/^return {/return {\n    [\"text_lang_fallback\"] = \"zh-TW\",/" "$CFG"
-    if [ -f /sdcard/koreader/fonts/source_han_regular.otf ] && ! grep -q "cre_font" "$CFG"; then
-      sed -i "s/^return {/return {\n    [\"cre_font\"] = \"Source Han Serif TC\",/" "$CFG"
+    insert_lua_kv() {
+      key="$1"; line="$2"
+      grep -q "$key" "$CFG" && return 0
+      TMP="${CFG}.tmp"
+      inserted=0
+      while IFS= read -r l || [ -n "$l" ]; do
+        printf "%s\n" "$l"
+        if [ "$inserted" -eq 0 ] && [ "$l" = "return {" ]; then
+          printf "    %s\n" "$line"
+          inserted=1
+        fi
+      done < "$CFG" > "$TMP" && mv "$TMP" "$CFG"
+    }
+    insert_lua_kv "txt_preformatted" "[\"txt_preformatted\"] = 0,"
+    insert_lua_kv "text_lang_fallback" "[\"text_lang_fallback\"] = \"zh-TW\","
+    if [ -f /sdcard/koreader/fonts/source_han_regular.otf ]; then
+      insert_lua_kv "cre_font" "[\"cre_font\"] = \"Source Han Serif TC\","
     fi
   '
 fi

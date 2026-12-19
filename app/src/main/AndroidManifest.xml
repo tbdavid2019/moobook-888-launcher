@@ -36,6 +36,8 @@
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
 
         <activity android:name=".DashboardActivity" android:exported="true"
+            android:clearTaskOnLaunch="true"
+            android:stateNotNeeded="true"
             android:launchMode="singleTask" android:configChanges="uiMode|orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

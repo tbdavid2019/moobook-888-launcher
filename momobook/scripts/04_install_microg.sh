@@ -30,9 +30,9 @@ log_info "安裝 Vector 與修補版 microG Installer Revived 模組並啟用 Zy
 adb_s push "$VECTOR_ZIP" /data/local/tmp/Vector.zip
 adb_s push "$MICROG_ZIP" /data/local/tmp/microG_Installer_Revived.zip
 adb_s shell "/debug_ramdisk/su -c '
-magisk --install-module /data/local/tmp/Vector.zip
-magisk --install-module /data/local/tmp/microG_Installer_Revived.zip
-magisk --sqlite \"INSERT OR REPLACE INTO settings (key,value) VALUES(\\\"zygisk\\\", 1)\"
+/debug_ramdisk/magisk --install-module /data/local/tmp/Vector.zip
+/debug_ramdisk/magisk --install-module /data/local/tmp/microG_Installer_Revived.zip
+/debug_ramdisk/magisk --sqlite \"INSERT OR REPLACE INTO settings (key,value) VALUES('\''zygisk'\'', 1)\"
 rm -f /data/local/tmp/Vector.zip /data/local/tmp/microG_Installer_Revived.zip
 '"
 
