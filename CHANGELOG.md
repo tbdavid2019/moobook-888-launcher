@@ -3,6 +3,13 @@
 All notable changes to `tbdavid2019/molauncher` will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-20
+
+### Fixed & Clarified
+- **修正 `03_install_apps.sh` 雙 HOME 桌面偵測誤報並釐清文件與 AI 引導規則（`momobook/scripts/03_install_apps.sh`、`README.md`、`momobook/README.md`、`AGENTS.md`）**：
+  - 原本 `03_install_apps.sh` 使用未過濾 `CATEGORY_DEFAULT` 的 `query-activities` 計數，會把原廠 `com.moan.momoeinkreader/.HomeActivity` 與 `com.android.settings/.FallbackHome` 一併算入而誤觸雙桌面警告；現改為驗證 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`（確認解析為 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity` 且非 `ResolverActivity`）並僅針對第三方 `CATEGORY_DEFAULT` HOME 活動檢查衝突。
+  - 於 `README.md`、`momobook/README.md` 與 `AGENTS.md` 明確說明：僅同時啟用兩個**第三方 `CATEGORY_DEFAULT` HOME 桌面**（導致落入 `ResolverActivity`）才會引發 `system_server` 反覆重啟；原廠 `com.moan.momoeinkreader/.HomeActivity` 未宣告 `CATEGORY_DEFAULT`、`FallbackHome` 僅為開機過渡，**切勿停用原廠書城**，且須保持 USB 偵錯開啟直到確認 `resolve-activity`、按 Home 與重開機皆正常後再關閉。
+
 ## 2026-12-19
 
 ### Changed
