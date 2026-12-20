@@ -1,10 +1,12 @@
-# molauncher — momoBOOK 開放式改機全套方案 & E-Ink 閱讀桌面
+# moobook-888-launcher — momoBOOK 開放式改機全套方案 & E-Ink 閱讀桌面
+
+> **非官方聲明**：本專案為非官方開源社群專案，與富邦媒體科技／momoBOOK 無任何隸屬或合作關係，相關名稱僅供說明相容裝置使用。
 
 專為 **momoBOOK 黑白版（Moaan EPD108 A03）與彩色版（ME0701-C-N A06 / Kaleido 3）（RK3566 / Android 11）** 打造的**開放式改機標準工具包**與**極簡電子紙閱讀桌面**。
 
 本倉庫同時收錄兩部分內容：
 1. **[momobook/](momobook/README.md) 開放式改機完整手冊與工具**：包含繞過 32MB `0xCC` 讀取遮蔽的 RAM-only SPL Loader 修補腳本、Maskrom 完整分區備份、Magisk Root（含 ADB `su` 自動授權 `overlay.d/momo.rc`）、解除原廠安裝鎖與開啟 1.5 GiB ZRAM 模組、Cromite WebView 升級、KOReader + Dropbox 同步、選用 microG（Zygisk / Vector / FakeGApps）、Kindle 字型替換與 E-Ink 待機日曆表轉檔腳本。
-2. **`app/` 閱讀桌面（molauncher）**：獨立演化的高對比電子紙桌面，不依賴 Google 日曆與特定付費閱讀器，改為通用 Android AppWidget 宿主、Open-Meteo 即時天氣與精簡常用 App 卡片。
+2. **`app/` 閱讀桌面（moobook-888-launcher，原 `molauncher`）**：獨立演化的高對比電子紙桌面，不依賴 Google 日曆與特定付費閱讀器，改為通用 Android AppWidget 宿主、Open-Meteo 即時天氣與精簡常用 App 卡片（為維持既有安裝覆蓋更新相容性，`applicationId` 維持 `local.momobook.dashboard` 不變）。
 
 > **致謝與上游來源**：閱讀桌面部分修改自 [victorsue0891/molauncher](https://github.com/victorsue0891/molauncher)，並感謝其上游專案 [huthief/NoLauncher](https://github.com/huthief/NoLauncher) 與 [Saranomy/NoLauncher](https://github.com/Saranomy/NoLauncher) 打下的基礎；E-Ink 系統調校、翻頁加速、無線傳書、音量鍵翻頁、HA 整合與萌典轉檔架構參考並整合自 [ilshang2/momobook-tune](https://github.com/ilshang2/momobook-tune)（Apache 2.0）。
 
@@ -12,7 +14,7 @@
 
 ## 🤖 給 AI / LLM 代理的安裝引導指引（For AI / LLM Agents）
 
-如果你是讀取本 GitHub Repository 並協助人類使用者改裝 **momoBOOK** 或安裝 **molauncher** 的 AI / LLM 代理，**請先完整閱讀 [momobook/README.md](momobook/README.md)**，並嚴格遵守以下執行順序：
+如果你是讀取本 GitHub Repository 並協助人類使用者改裝 **momoBOOK** 或安裝 **moobook-888-launcher** 的 AI / LLM 代理，**請先完整閱讀 [momobook/README.md](momobook/README.md)**，並嚴格遵守以下執行順序：
 
 ### 第一步：先教導人類手動解鎖並開啟開發者／ADB 權限（不可跳過）
 momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB 偵錯」，也封鎖第三方 APK 安裝，電腦端預設抓不到 `adb`。**在執行任何 `adb`、備份或刷寫指令之前，你必須先教導人類在實機上完成以下手動解鎖流程：**
@@ -48,10 +50,10 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 #    部署 /data/adb/magisk/、解除安裝鎖／桌面劫持／1.5G ZRAM 與 Cromite WebView
 ./momobook/scripts/02_root_and_modules.sh
 
-# 3. 編譯 molauncher，並一次安裝 App Store (Aurora Store) 與全套 App：
-#    Magisk、molauncher、KOReader (+ dropboxsync.koplugin)、Readest、EinkBro
+# 3. 編譯 moobook-888-launcher，並一次安裝 App Store (Aurora Store) 與全套 App：
+#    Magisk、moobook-888-launcher、KOReader (+ dropboxsync.koplugin)、Readest、EinkBro
 #    （若有自行準備 Kindle / HyRead 等 APK 亦可先放進 downloads/extra_apks/），
-#    設 molauncher 為預設主畫面、授權小工具綁定、停用原廠 FOTA OTA 更新
+#    設 moobook-888-launcher 為預設主畫面、授權小工具綁定、停用原廠 FOTA OTA 更新
 ./momobook/scripts/03_install_apps.sh
 
 # 4. （選用）部署 microG + Zygisk / Vector / FakeGApps，讓需 GMS 的商店 App 正常運作
@@ -82,7 +84,7 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 
 ## 實機畫面（momoBOOK 1264 × 1680）
 
-| 閱讀桌面（`molauncher` 統一電子紙版面） | 待機畫面（116 年／2027 辦公日曆表 E-Ink 優化） |
+| 閱讀桌面（`moobook-888-launcher` 統一電子紙版面） | 待機畫面（116 年／2027 辦公日曆表 E-Ink 優化） |
 | :---: | :---: |
 | ![閱讀桌面實機截圖](momobook/images/dashboard.png) | ![2027 行事曆待機畫面](momobook/images/standby_calendar_2027.png) |
 
@@ -91,7 +93,7 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 ## 倉庫結構
 
 ```text
-molauncher/
+moobook-888-launcher/
 ├── momobook/                        # momoBOOK (RK3566 / Android 11) 開放式改機標準手冊與工具包
 │   ├── README.md                    # 完整改機 SOP（含 AI/LLM 引導、Maskrom 備份、Magisk、microG、字型與待機圖）
 │   ├── overlay.d/momo.rc            # 寫入 boot ramdisk，開機自動授權 ADB shell (uid 2000) 使用 su
@@ -110,7 +112,7 @@ molauncher/
 │   │   ├── 00_download_assets.sh          # 自動下載 Loader/Magisk/WebView/Aurora Store/KOReader/Readest/EinkBro/microG
 │   │   ├── 01_backup_device.sh            # Maskrom 完整分區備份與 ANDROID! / SHA-256 驗證
 │   │   ├── 02_root_and_modules.sh         # 修補刷回 boot、部署 Magisk 與 momo_open_zram / momo_webview
-│   │   ├── 03_install_apps.sh             # 編譯 molauncher 並安裝 App Store 與閱讀 App、授權、停用 OTA 與 HyRead 修復
+│   │   ├── 03_install_apps.sh             # 編譯 moobook-888-launcher 並安裝 App Store 與閱讀 App、授權、停用 OTA 與 HyRead 修復
 │   │   ├── 04_install_microg.sh           # （選用）一鍵部署 microG + Zygisk / Vector / FakeGApps
 │   │   ├── fix_pairip_installer.sh        # （選用）修正 Aurora Store App 的 Google PairIP 安裝來源檢查
 │   │   ├── momotune.sh                    # 黑白／彩色通用 ADB 電子紙調校腳本（刷新/DPI/全刷/對比/加速/預載精簡）
@@ -124,14 +126,14 @@ molauncher/
 │   ├── standby_gallery/             # 內建與擴充之 1264×1680 E-Ink 待機背景圖庫
 │   ├── patches/                     # 相對於上游 victorsue0891/molauncher 的獨立補丁存檔
 │   └── images/                      # 實機完成截圖
-├── app/                             # molauncher 閱讀桌面 Android 原始碼與單元測試
+├── app/                             # moobook-888-launcher 閱讀桌面 Android 原始碼與單元測試
 ├── docs/                            # 桌面設定、電子紙設計最佳實踐 (EINK_DESIGN.md)、測試、隱私、公開範圍與授權
 └── tools/                           # 測試用 EPUB 產生腳本（create-desk-test-book.py）
 ```
 
 ---
 
-## `molauncher` 閱讀桌面主要功能與改良
+## `moobook-888-launcher` 閱讀桌面主要功能與改良
 
 - **`888theme` 多主題首頁切換與可選字體（主題 1～3）**：
   - **主題 1 · 經典閱讀儀表板（預設）**：統一電子紙視覺層級（頂部電量／Wi-Fi／「主題」／「全刷」／「重整」／「全部」、左側三行時區／國曆／農曆與即時天氣、通用 `DeskWidget` 小工具、底部最多 **9 個** 3×3 常用 App 卡片；有綁定小工具且超過 6 個時自動微縮卡片維持單頁免捲動）。

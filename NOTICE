@@ -1,4 +1,4 @@
-molauncher
+moobook-888-launcher (formerly molauncher)
 
 Based on NoLauncher by Saranomy and the E-Ink edition by huthief.
 Original LICENSE copyright notice: Copyright 2020 Saranomy.
@@ -8,7 +8,7 @@ Original project: https://github.com/Saranomy/NoLauncher
 E-Ink adaptation: https://github.com/huthief/NoLauncher
 Snapshot base: b096120ac81521245d03026a2b354dca82f2cea0
 
-Reading-dashboard additions and modifications by molauncher contributors, 2026.
+Reading-dashboard additions and modifications by molauncher / moobook-888-launcher contributors, 2026.
 Additions include agenda, weather, widget hosting, dashboard layout, and
 E-Ink tuning, wireless book transfer, key remapping, Home Assistant reporting,
 and moedict conversion adapted from ilshang2/momobook-tune (Apache License 2.0).
@@ -21,5 +21,6 @@ The Gradle Wrapper is from Gradle and is distributed under Apache License 2.0.
 Weather data: Open-Meteo; city search data: GeoNames via Open-Meteo.
 See docs/THIRD_PARTY.md for service attribution and dependency information.
 
-Product and company names identify compatibility only and remain the property
-of their respective owners. No official affiliation or endorsement is implied.
+Product and company names (including momoBOOK) identify compatibility only and remain the property
+of their respective owners. This is an unofficial open-source community project; no official
+affiliation, sponsorship, or endorsement is implied.

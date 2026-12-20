@@ -1,6 +1,8 @@
 # momoBOOK（黑白 EPD108 A03 ／ 彩色 ME0701-C-N A06）開放式改機標準手冊
 
-本資料夾整理實機改裝 **momoBOOK**（RK3566 / Android 11，支援**黑白版 A03** 與**彩色版 A06 / Kaleido 3**）的完整流程、原理、電子紙調校工具與可重複使用腳本，供未來新機比照辦理。所有工具腳本與模組均位於本倉庫 `momobook/` 目錄，**以下指令預設於本倉庫根目錄（`molauncher/`）執行**。
+> **非官方聲明**：本專案（`moobook-888-launcher`，原 `molauncher`）為非官方開源社群專案，與富邦媒體科技／momoBOOK 無任何隸屬或合作關係，相關名稱僅供說明相容裝置使用。
+
+本資料夾整理實機改裝 **momoBOOK**（RK3566 / Android 11，支援**黑白版 A03** 與**彩色版 A06 / Kaleido 3**）的完整流程、原理、電子紙調校工具與可重複使用腳本，供未來新機比照辦理。所有工具腳本與模組均位於本倉庫 `momobook/` 目錄，**以下指令預設於本倉庫根目錄（`moobook-888-launcher/`）執行**。
 
 - **閱讀桌面 App 原始碼**：位於本倉庫根目錄（[README.md](../README.md)）
 - **參考文檔**：
@@ -8,7 +10,7 @@
   - [巴哈姆特 jinly18：毛毛閱讀器刷機筆記](https://home.gamer.com.tw/artwork.php?sn=6443223)
   - [HyRead 官方閱讀軟體說明頁](https://ebook.hyread.com.tw/)
 - **使用的 GitHub / GitLab 專案與官方軟體來源**：
-  - 閱讀桌面（本機獨立分支）：[tbdavid2019/molauncher](https://github.com/tbdavid2019/molauncher)
+  - 閱讀桌面（本機獨立分支）：[tbdavid2019/moobook-888-launcher](https://github.com/tbdavid2019/moobook-888-launcher)（原 `tbdavid2019/molauncher`）
     - **致謝原作者與上游**：[victorsue0891/molauncher](https://github.com/victorsue0891/molauncher)、[huthief/NoLauncher](https://github.com/huthief/NoLauncher)、[Saranomy/NoLauncher](https://github.com/Saranomy/NoLauncher)
   - Moaan RK3566 32MB `0xCC` 分析參考：[panicopticon/MoaanInkPalmPlusRoot](https://github.com/panicopticon/MoaanInkPalmPlusRoot)
   - Rockchip 刷機／備份工具：[pine64-org/quartz-bsp/rkdeveloptool](https://gitlab.com/pine64-org/quartz-bsp/rkdeveloptool)
@@ -162,10 +164,10 @@ cmake --build build --target rkdeveloptool -j4
    ```
 2. **Magisk**（實測 `v30.7`）：從 `topjohnwu/Magisk` Releases 下載 `Magisk-v30.7.apk`，並解壓 `assets/boot_patch.sh`、`assets/util_functions.sh`、`assets/stub.apk` 與 `lib/arm64-v8a/*`（需將 `libmagisk.so` 複製為 `magisk` 與 `magisk64`、`libmagiskboot.so` 複製為 `magiskboot`、`libmagiskinit.so` 複製為 `magiskinit`、`libbusybox.so` 複製為 `busybox`、`libinit-ld.so` 複製為 `init-ld`、`libmagiskpolicy.so` 複製為 `magiskpolicy`）。
 3. **Cromite SystemWebView**（實測 `153.0.8010.37`）：從 `uazo/cromite` Releases 下載 `arm64_SystemWebView.apk`（內含 `arm64-v8a` 與 `armeabi-v7a`）。
-4. **molauncher（本倉庫根目錄）**：
+4. **moobook-888-launcher（本倉庫根目錄）**：
    ```sh
    # 若尚未 clone 本倉庫：
-   # git clone --depth 1 https://github.com/tbdavid2019/molauncher.git && cd molauncher
+   # git clone --depth 1 https://github.com/tbdavid2019/moobook-888-launcher.git && cd moobook-888-launcher
    ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
    # 輸出：app/build/outputs/apk/debug/app-debug.apk
    ```
@@ -327,7 +329,7 @@ adb -s SERIAL shell cmd package resolve-activity --brief -a android.intent.actio
 
 > **若先前已安裝其他第三方桌面（如 Olauncher）**：切勿同時啟用兩個第三方 `CATEGORY_DEFAULT` 桌面（`cmd package set-home-activity` 回 `Success` 仍無效，會約每 0.1 秒重試 `ResolverActivity` 並在 `RootWindowContainer.allResumedActivitiesIdle` 觸發 NPE 軟重啟）；請在同一行 `adb shell` 指令中停用舊第三方桌面（例如 `pm disable-user --user 0 app.olauncher`）再驗證 `resolve-activity` 不是 `ResolverActivity`。若僅需單獨安裝 `molauncher`（不重裝其他 App），直接執行上方 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 與權限設定指令即可。
 
-> **molauncher 獨立分支說明**：直接編譯 [tbdavid2019/molauncher](https://github.com/tbdavid2019/molauncher) 的 `main` 分支即已內建所有優化（Open-Meteo 現在天氣、統一電子紙排版與分隔線、頂部電量／Wi-Fi 狀態列、純白對話框、通用 AppWidget 宿主與常用應用過濾），不需再手動套用補丁；`patches/` 目錄僅保留給上游版做參考比對。
+> **moobook-888-launcher 獨立分支說明**：直接編譯 [tbdavid2019/moobook-888-launcher](https://github.com/tbdavid2019/moobook-888-launcher) 的 `main` 分支即已內建所有優化（Open-Meteo 現在天氣、統一電子紙排版與分隔線、頂部電量／Wi-Fi 狀態列、純白對話框、通用 AppWidget 宿主與常用應用過濾），不需再手動套用補丁；`patches/` 目錄僅保留給上游版做參考比對。
 
 ### 安裝 KOReader Dropbox 同步外掛與綁定 OAuth2
 

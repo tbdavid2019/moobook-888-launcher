@@ -1,4 +1,6 @@
-# Repository Agent Guidelines (`molauncher` / `momoBOOK`)
+# Repository Agent Guidelines (`moobook-888-launcher` / `momoBOOK`)
+
+> Unofficial community project: not affiliated with or endorsed by Fubon Multimedia Technology / momoBOOK. Product names identify device compatibility only. Keep `applicationId` as `local.momobook.dashboard` for upgrade compatibility (changing it risks dual-HOME conflicts).
 
 1. **Read E-Ink Best Practices First**: Before editing any UI screen, dialog, or font styling, read [`docs/EINK_DESIGN.md`](docs/EINK_DESIGN.md):
    - Keep UI text **>= 13sp–14sp** (never use `10sp–12sp` micro copy on 300dpi E-Ink).

@@ -1,6 +1,6 @@
 # 公開內容範圍
 
-此倉庫公開可獨立建置的 `molauncher` 閱讀桌面原始碼、測試工具、以及 `momobook/` 目錄下的開放式改機標準手冊、可重複使用腳本（Python / Shell）、Magisk 模組腳本、`overlay.d` 設定檔與實機完成截圖。
+此倉庫公開可獨立建置的 `moobook-888-launcher` 閱讀桌面原始碼、測試工具、以及 `momobook/` 目錄下的開放式改機標準手冊、可重複使用腳本（Python / Shell）、Magisk 模組腳本、`overlay.d` 設定檔與實機完成截圖。
 
 未收錄（亦由 `.gitignore` 排除）：
 
