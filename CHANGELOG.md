@@ -3,6 +3,12 @@
 All notable changes to `tbdavid2019/molauncher` will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-21
+
+### Docs
+- **補充雙 HOME 衝突的彩色機 V05 實測根因細節（`README.md`、`momobook/README.md`）**：
+  - 採納 [PR #1](https://github.com/tbdavid2019/molauncher/pull/1)（`@ilshang2`）實測補充：當兩個第三方 `CATEGORY_DEFAULT` HOME 桌面並存時，`cmd package set-home-activity` 雖回傳 `Success` 卻無效，HOME 會落入無法顯示的 `ResolverActivity` 並約每 0.1 秒重試，最終於 `RootWindowContainer.allResumedActivitiesIdle` 觸發 `NullPointerException` 導致 `system_server` 軟重啟（彩色機 `ME0701-C-N` V05 實測）。
+
 ## 2026-12-20
 
 ### Fixed & Clarified

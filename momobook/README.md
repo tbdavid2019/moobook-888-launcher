@@ -27,7 +27,7 @@
 - **第二台機器與黑白／彩色機型重要注意事項**：
   - 每次開始前務必重新讀取新機的 `adb devices -l` 序號、`ro.boot.slot_suffix`（`_a` 或 `_b`）與 `ro.fota.version`（`V02` 需先 OTA 至 `V05` 才會開啟工程模式 ADB；高於 `V06` 需先停下確認）。
   - 腳本與 `molauncher` App 會自動偵測 **黑白版（EPD108 A03）** vs **彩色版（ME0701-C-N A06 / Kaleido 3）**；若偵測結果不明確，會主動詢問使用者確認，切勿跨型號刷寫他人 `boot` 映像。
-  - **禁止同時啟用兩個「第三方 `CATEGORY_DEFAULT`」HOME 桌面 App**：例如同時啟用 Olauncher 與 `molauncher` 會使 HOME 解析落入 `ResolverActivity` 並導致 `system_server` 反覆當機重啟（若要更換第三方桌面，請於同一行 `adb shell` 指令中停用舊桌面並啟用新桌面）。**原廠 `com.moan.momoeinkreader/.HomeActivity` 未宣告 `CATEGORY_DEFAULT`、`com.android.settings/.FallbackHome` 僅為開機過渡，兩者皆不會與 `molauncher` 衝突，切勿停用原廠書城**；安裝完成後請以 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 確認指向 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`（而非 `ResolverActivity`）。
+  - **禁止同時啟用兩個「第三方 `CATEGORY_DEFAULT`」HOME 桌面 App**：例如同時啟用 Olauncher 與 `molauncher` 時，`cmd package set-home-activity` 雖回傳 `Success` 卻無效，HOME 解析仍會落入無法顯示的 `ResolverActivity` 並約每 0.1 秒重試，最終在 `RootWindowContainer.allResumedActivitiesIdle` 觸發 `NullPointerException` 導致 `system_server` 軟重啟（彩色機 `ME0701-C-N` V05 實測；若要更換第三方桌面，請於同一行 `adb shell` 指令中停用舊桌面並啟用新桌面）。**原廠 `com.moan.momoeinkreader/.HomeActivity` 未宣告 `CATEGORY_DEFAULT`、`com.android.settings/.FallbackHome` 僅為開機過渡，兩者皆不會與 `molauncher` 衝突，切勿停用原廠書城**；安裝完成後請以 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 確認指向 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`（而非 `ResolverActivity`）。
 
 ---
 
@@ -325,7 +325,7 @@ am force-stop com.abupdate.fota_demo_iot
 adb -s SERIAL shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT
 ```
 
-> **若先前已安裝其他第三方桌面（如 Olauncher）**：切勿同時啟用兩個第三方 `CATEGORY_DEFAULT` 桌面；請在同一行 `adb shell` 指令中停用舊第三方桌面（例如 `pm disable-user --user 0 app.olauncher`）再驗證 `resolve-activity` 不是 `ResolverActivity`。若僅需單獨安裝 `molauncher`（不重裝其他 App），直接執行上方 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 與權限設定指令即可。
+> **若先前已安裝其他第三方桌面（如 Olauncher）**：切勿同時啟用兩個第三方 `CATEGORY_DEFAULT` 桌面（`cmd package set-home-activity` 回 `Success` 仍無效，會約每 0.1 秒重試 `ResolverActivity` 並在 `RootWindowContainer.allResumedActivitiesIdle` 觸發 NPE 軟重啟）；請在同一行 `adb shell` 指令中停用舊第三方桌面（例如 `pm disable-user --user 0 app.olauncher`）再驗證 `resolve-activity` 不是 `ResolverActivity`。若僅需單獨安裝 `molauncher`（不重裝其他 App），直接執行上方 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 與權限設定指令即可。
 
 > **molauncher 獨立分支說明**：直接編譯 [tbdavid2019/molauncher](https://github.com/tbdavid2019/molauncher) 的 `main` 分支即已內建所有優化（Open-Meteo 現在天氣、統一電子紙排版與分隔線、頂部電量／Wi-Fi 狀態列、純白對話框、通用 AppWidget 宿主與常用應用過濾），不需再手動套用補丁；`patches/` 目錄僅保留給上游版做參考比對。
 
