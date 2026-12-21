@@ -70,6 +70,8 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_BORDERS, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_BORDERS, value).apply()
 
+    fun hasGrayscaleSetting(): Boolean = prefs.contains(KEY_GRAYSCALE)
+
     var grayscaleIcons: Boolean
         get() = prefs.getBoolean(KEY_GRAYSCALE, false)
         set(value) = prefs.edit().putBoolean(KEY_GRAYSCALE, value).apply()

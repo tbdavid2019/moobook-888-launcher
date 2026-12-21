@@ -1,0 +1,6 @@
+id=momo_fonts
+name=momoBOOK Noto Sans TC Multi-Weight Font
+version=v1.0
+versionCode=1
+author=moobook-888-launcher
+description=Replaces single-weight 400 NotoSansCJK-Regular.ttc with full multi-weight Noto Sans TC variable font (400/500/600/700/900) for crisp E-Ink rendering system-wide.

@@ -5,6 +5,13 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 
 ## 2026-12-21
 
+### Added & Improved
+- **新增 Magisk 系統多字重繁中字型模組（`momobook/modules/momo_fonts/`、`momobook/scripts/install_system_fonts.sh`）**：
+  - 透過 Magisk 掛載 Google `NotoSansTC-VF.ttf`（SIL OFL 1.1）並依實機 `/system/etc/fonts.xml` 注入 `zh-Hant,zh-Bopo` 的 `400/500/600/700/900` 五段真實字重（取代原本僅有單一 `400` 字重的 `NotoSansCJK-Regular.ttc`），讓 `molauncher` 與全機 App 皆可呈現清晰立體的中文字重。
+- **修復 Impeccable 審查發現之主題 1／主題 3 佈局與截斷問題（`DashboardActivity.kt`、`LauncherPrefs.kt`、`RocCalendarHome.kt`）**：
+  - 主題 1 `FavoritesDock` 改為只要超過 6 個常用 App 即自動啟用緊湊版（`98.dp`），修復未綁定小工具＋ 7～9 個 App 時底部「編輯（長按圖示亦可）」被垂直裁切的 P0 問題，並於黑白機未設定時預設開啟圖示灰階。
+  - 主題 3 `RocCalendarHome` 補齊「全刷」鈕並將頂部統一為 `主題 | 全刷 | 重整 | 全部`、移除「丙午」幹支讓 `農曆十一月十三 · 距行憲紀念日 4天` 完整顯示不截斷、移除右下 `TaiwanCalendar` 來源字，並讓底部 `RocQuickDock` 改用 `AutoFitSingleLineText` 避免 `momoBOOK Reader` 被截斷。
+
 ### Fixed
 - **全面排查並修復動態待機與 Root 調校卡關問題（`RootTweaks.kt`、`ReadingStandbyRenderer.kt`、`DashAlarmReceiver.kt`、`StandbyGallery.kt`、`EinkTuningDialogs.kt`）**：
   - 解除動態待機（開／立架 30 分）對 `/data/adb/momobook-ha` 目錄的強制依賴，未部署 Home Assistant 時亦可直接渲染本地儀表板／書封並寫入 `/data/mogu/dash.png`（補齊 `restorecon` 與 `DashAlarmReceiver` 獨立背景更新）。
@@ -18,6 +25,7 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 
 ### Changed & Docs
 - **精簡主題 2《預言家日報》文案與改版「桌面設定」3 分頁 Tab（`DailyProphetHome.kt`、`Theme888Dialogs.kt`、`DashboardActivity.kt`）**：
+  - 全介面字級與字重強化（`DashboardActivity.kt`、`WeatherPanel.kt`、`AppItem.kt`、`DailyProphetHome.kt`、`RocCalendarHome.kt`、`Theme888Dialogs.kt`、`EinkTuningDialogs.kt`）：針對 300dpi 電子紙與系統 `NotoSansCJK` 單字重特性，全面將細體／小字提升至 `15sp–18.5sp` 搭配 `Bold`／`SemiBold` 字重（包含城市名稱 `18.5sp`、App 卡片標籤 `17.5sp Bold`、月曆日期 `17sp Bold` 與設定選項標題 `16.5sp Bold`），並移除頂部多餘「Wi-Fi 已連線」及氣象來源字樣。
   - `DailyProphetHome` 與 `RocCalendarHome` 全面改用西元年顯示（移除重複的 `DEC 21` 與 `民國115年` 字樣、改顯示農曆與假日倒數），精簡頂部與區塊標題中英混雜裝飾字（`每日閱讀特刊`、`電子紙閱讀首頁`、`✦ 今日時刻`、`✦ 常用程式 ✦`），移除頁尾無意義的「第 1 版 · momoBOOK」改為實用「全刷」鈕，並將四角外框強化為捲軸卷梢與四角星徽裝飾（`drawNewspaperFrame`）。
   - `Theme888SettingsDialog` 改為「**版面主題**／**字體外觀**／**系統工具**」三分頁切換並納入「圖示黑白灰階」開關，大幅減少電子紙長列表捲動。
 - **精簡 `momobook/README.md` 與根目錄 `README.md` 重疊段落**：
@@ -31,6 +39,13 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
   - 採納 [PR #1](https://github.com/tbdavid2019/moobook-888-launcher/pull/1)（`@ilshang2`）實測補充：當兩個第三方 `CATEGORY_DEFAULT` HOME 桌面並存時，`cmd package set-home-activity` 雖回傳 `Success` 卻無效，HOME 會落入無法顯示的 `ResolverActivity` 並約每 0.1 秒重試，最終於 `RootWindowContainer.allResumedActivitiesIdle` 觸發 `NullPointerException` 導致 `system_server` 軟重啟（彩色機 `ME0701-C-N` V05 實測）。
 
 ## 2026-12-20
+
+### Added & Improved
+- **新增 Magisk 系統多字重繁中字型模組（`momobook/modules/momo_fonts/`、`momobook/scripts/install_system_fonts.sh`）**：
+  - 透過 Magisk 掛載 Google `NotoSansTC-VF.ttf`（SIL OFL 1.1）並依實機 `/system/etc/fonts.xml` 注入 `zh-Hant,zh-Bopo` 的 `400/500/600/700/900` 五段真實字重（取代原本僅有單一 `400` 字重的 `NotoSansCJK-Regular.ttc`），讓 `molauncher` 與全機 App 皆可呈現清晰立體的中文字重。
+- **修復 Impeccable 審查發現之主題 1／主題 3 佈局與截斷問題（`DashboardActivity.kt`、`LauncherPrefs.kt`、`RocCalendarHome.kt`）**：
+  - 主題 1 `FavoritesDock` 改為只要超過 6 個常用 App 即自動啟用緊湊版（`98.dp`），修復未綁定小工具＋ 7～9 個 App 時底部「編輯（長按圖示亦可）」被垂直裁切的 P0 問題，並於黑白機未設定時預設開啟圖示灰階。
+  - 主題 3 `RocCalendarHome` 補齊「全刷」鈕並將頂部統一為 `主題 | 全刷 | 重整 | 全部`、移除「丙午」幹支讓 `農曆十一月十三 · 距行憲紀念日 4天` 完整顯示不截斷、移除右下 `TaiwanCalendar` 來源字，並讓底部 `RocQuickDock` 改用 `AutoFitSingleLineText` 避免 `momoBOOK Reader` 被截斷。
 
 ### Fixed & Clarified
 - **全面修復獨立審計發現之 P0／P1 腳本防呆與文件矛盾（`01_backup_device.sh`、`02_root_and_modules.sh`、`03_install_apps.sh`、`04_install_microg.sh`、`verify_device.sh`、`optimize_reading_apps.sh`、`_common.sh`、`momotune.sh`、`AndroidManifest.xml`、`docs/EINK_DESIGN.md`、`README.md`、`momobook/README.md`、`AGENTS.md`）**：

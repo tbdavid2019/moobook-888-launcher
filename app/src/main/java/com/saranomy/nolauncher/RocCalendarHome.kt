@@ -85,6 +85,7 @@ fun RocCalendarHome(
     onRefreshYear: (Int) -> Unit,
     onOpenDateSettings: () -> Unit,
     onOpenThemeSettings: () -> Unit,
+    onFullRefresh: () -> Unit,
     onOpenAllApps: () -> Unit,
     onLaunchApp: (String) -> Unit,
     onEditFavorites: () -> Unit
@@ -134,6 +135,7 @@ fun RocCalendarHome(
                     batteryCharging = batteryCharging,
                     wifiConnected = wifiConnected,
                     onOpenThemeSettings = onOpenThemeSettings,
+                    onFullRefresh = onFullRefresh,
                     onRefresh = { onRefreshYear(displayedMonth.year) },
                     onOpenAllApps = onOpenAllApps
                 )
@@ -213,6 +215,7 @@ private fun RocTopHeader(
     batteryCharging: Boolean,
     wifiConnected: Boolean,
     onOpenThemeSettings: () -> Unit,
+    onFullRefresh: () -> Unit,
     onRefresh: () -> Unit,
     onOpenAllApps: () -> Unit
 ) {
@@ -221,11 +224,11 @@ private fun RocTopHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val bat = if (batteryPct >= 0) "${if (batteryCharging) "充電中 " else "電量 "}$batteryPct%" else ""
-        val net = if (wifiConnected) "Wi-Fi 已連線" else "無 Wi-Fi"
+        val net = if (wifiConnected) "" else "無 Wi-Fi"
         Text(
             text = listOf(bat, net).filter { it.isNotEmpty() }.joinToString(" · "),
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
             color = CalInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -233,16 +236,18 @@ private fun RocTopHeader(
         )
         RocAction("主題", onOpenThemeSettings)
         Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(13.dp).background(CalInk))
-        RocAction("重新整理", onRefresh)
+        RocAction("全刷", onFullRefresh)
         Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(13.dp).background(CalInk))
-        RocAction("全部 App", onOpenAllApps)
+        RocAction("重整", onRefresh)
+        Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(13.dp).background(CalInk))
+        RocAction("全部", onOpenAllApps)
     }
 }
 
 @Composable
 private fun RocAction(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = CalInk)
+        Text(label, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = CalInk)
     }
 }
 
@@ -288,9 +293,9 @@ private fun RocHeroSummary(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "${selectedDate.year}年",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CalSubInk,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CalInk,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -298,12 +303,12 @@ private fun RocHeroSummary(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .border(1.dp, CalInk, RoundedCornerShape(4.dp))
+                        .border(1.2.dp, CalInk, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = dayStatus,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = CalInk,
                         maxLines = 1,
@@ -316,15 +321,16 @@ private fun RocHeroSummary(
             val timeFormatted = now.format(DateTimeFormatter.ofPattern("HH:mm"))
             Text(
                 text = if (selectedDate == today) "$dateFormatted $timeFormatted" else dateFormatted,
-                fontSize = 21.sp,
+                fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
                 color = CalInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
+            val lunarShort = lunarText.substringBefore(" · ")
             val subParts = buildList {
-                if (selectedDate == today && lunarText.isNotEmpty()) add(lunarText)
+                if (selectedDate == today && lunarShort.isNotEmpty()) add(lunarShort)
                 if (countdown != null) add("距${countdown.first.description} ${countdown.second}天")
             }
             Text(
@@ -332,9 +338,9 @@ private fun RocHeroSummary(
                     if (selectedSchedule == null && selectedState == RocYearLoadState.FAILED) "點此重新下載 ${selectedDate.year} 年行事曆"
                     else "點此設定日期與時區"
                 },
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = CalSubInk,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = CalInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -363,7 +369,7 @@ private fun RocMonthBar(
     ) {
         Text(
             text = "${displayedMonth.year} 年 ${displayedMonth.monthValue} 月",
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = CalInk,
             modifier = Modifier.weight(1f),
@@ -388,7 +394,7 @@ private fun MonthNavChip(label: String, description: String, onClick: () -> Unit
             .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CalInk)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CalInk)
     }
 }
 
@@ -425,7 +431,7 @@ private fun RocMonthGrid(
             weekdays.forEach { dayName ->
                 Text(
                     text = dayName,
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -530,8 +536,8 @@ private fun RocDayCell(
             ) {
                 Text(
                     text = date.dayOfMonth.toString(),
-                    fontSize = 15.sp,
-                    fontWeight = if (isToday || isHoliday) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = if (isToday) Color.White else CalInk,
                     maxLines = 1,
                     softWrap = false
@@ -540,16 +546,16 @@ private fun RocDayCell(
             if (isHoliday && !isToday && scheduleLoaded) {
                 Text(
                     text = "休",
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CalSubInk,
+                    color = CalInk,
                     maxLines = 1,
                     softWrap = false
                 )
             } else if (isMakeup) {
                 Text(
                     text = "班",
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = CalInk,
                     maxLines = 1,
@@ -563,8 +569,8 @@ private fun RocDayCell(
         if (badge.isNotEmpty()) {
             Text(
                 text = badge,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
                 color = CalInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -607,21 +613,13 @@ private fun RocMonthHighlightsBar(
     ) {
         Text(
             text = summary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = CalSubInk,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CalInk,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (schedule != null) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = schedule.source,
-                fontSize = 13.sp,
-                color = CalSubInk
-            )
-        }
     }
 }
 
@@ -642,8 +640,9 @@ private fun RocQuickDock(
         ) {
             Text(
                 text = "尚未選擇常用應用",
-                fontSize = 14.sp,
-                color = CalSubInk,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = CalInk,
                 modifier = Modifier.weight(1f)
             )
             RocAction("選擇應用", onEdit)
@@ -679,14 +678,14 @@ private fun RocQuickDock(
                     modifier = Modifier.size(38.dp)
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
+                AutoFitSingleLineText(
                     text = app.label,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
                     color = CalInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    baseFontSize = 15.sp,
+                    minFontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
+                    layoutKey = app.packageName,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

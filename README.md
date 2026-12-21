@@ -102,6 +102,7 @@ moobook-888-launcher/
 │   ├── modules/
 │   │   ├── momo_open_zram/          # Magisk 模組：解除安裝鎖、解除桌面劫持、開啟 1.5 GiB ZRAM
 │   │   ├── momo_webview/            # Magisk 模組：將系統 WebView 升級為 Cromite SystemWebView
+│   │   ├── momo_fonts/              # （選用）Magisk 模組：為 zh-Hant 注入完整多字重 Noto Sans TC
 │   │   └── momo_hide_stresstest/    # （選用）Magisk 模組：以 .replace 隱藏常駐工廠 App StressTest
 │   ├── tweaks/
 │   │   ├── keys/                    # 實體音量鍵翻頁（gpio-keys.kl + momo-keys.sh）
@@ -119,6 +120,7 @@ moobook-888-launcher/
 │   │   ├── fix_pairip_installer.sh        # （選用）修正 Aurora Store App 的 Google PairIP 安裝來源檢查
 │   │   ├── momotune.sh                    # 黑白／彩色通用 ADB 電子紙調校腳本（刷新/DPI/全刷/對比/加速/預載精簡）
 │   │   ├── optimize_reading_apps.sh       # 閱讀 App 預編譯、HyRead 閃退修復、翻頁加速與音量鍵翻頁一鍵套用
+│   │   ├── install_system_fonts.sh        # （選用）部署 momo_fonts 模組取代單字重 NotoSansCJK-Regular.ttc
 │   │   ├── verify_device.sh               # 整機驗收檢查
 │   │   ├── patch_rk356x_spl_loader.py     # 解除 RK356x SPL Loader 32MB 0xCC 讀取遮蔽（RAM-only）
 │   │   ├── patch_microg_installer.py      # 修補 microG Installer Revived 支援 GmsCore v0.3.18+

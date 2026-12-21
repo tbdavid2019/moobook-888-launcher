@@ -185,7 +185,14 @@ class DashboardActivity : ComponentActivity() {
             deskWidget.ensureDefault()
         }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
-        grayscaleIcons = LauncherPrefs(this).grayscaleIcons
+        val launcherPrefs = LauncherPrefs(this)
+        grayscaleIcons = if (launcherPrefs.hasGrayscaleSetting()) {
+            launcherPrefs.grayscaleIcons
+        } else {
+            (DevicePanelPrefs(this).resolveActivePanel() == PanelType.MONOCHROME).also {
+                launcherPrefs.grayscaleIcons = it
+            }
+        }
         favorites = prefs.getString("favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: defaultFavorites
         activeThemeId = themePrefs.activeThemeId
         fontChoice = themePrefs.fontChoice
@@ -276,7 +283,14 @@ class DashboardActivity : ComponentActivity() {
         super.onResume()
         now = ZonedDateTime.now()
         refreshDeviceStatus()
-        grayscaleIcons = LauncherPrefs(this).grayscaleIcons
+        val launcherPrefs = LauncherPrefs(this)
+        grayscaleIcons = if (launcherPrefs.hasGrayscaleSetting()) {
+            launcherPrefs.grayscaleIcons
+        } else {
+            (DevicePanelPrefs(this).resolveActivePanel() == PanelType.MONOCHROME).also {
+                launcherPrefs.grayscaleIcons = it
+            }
+        }
         applySystemBarsMode(window, window.decorView, fullscreenEnabled)
         ensureRocYearLoaded(now.year, force = false)
         if (now.monthValue >= 10) ensureRocYearLoaded(now.year + 1, force = false)
@@ -634,6 +648,11 @@ class DashboardActivity : ComponentActivity() {
                     },
                     onOpenDateSettings = ::openDateSettings,
                     onOpenThemeSettings = { showThemeSettings = true },
+                    onFullRefresh = {
+                        if (!EinkController.fullRefresh()) {
+                            message("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
+                        }
+                    },
                     onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
                     onLaunchApp = ::openApp,
                     onEditFavorites = { chooseApps = true }
@@ -649,19 +668,17 @@ class DashboardActivity : ComponentActivity() {
                     Column(classicModifier) {
                         TopHeader()
                         HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
+                        val classicCompact = favorites.count { pkg -> apps.any { it.packageName == pkg } } > 6
                         Column(
                             Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (classicCompact) 12.dp else 16.dp)
                         ) {
                             Spacer(Modifier.height(0.dp))
                             Hero()
                             WidgetCard()
                             HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
-                            val hasBoundWidget = remember(widgetId, widgetRefresh) {
-                                widgetId >= 0 && deskWidget.info() != null
-                            }
-                            FavoritesDock(compactHeight = hasBoundWidget)
-                            Spacer(Modifier.height(8.dp))
+                            FavoritesDock()
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
                 }
@@ -821,12 +838,12 @@ class DashboardActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             val bat = if (batteryPct >= 0) "${if (batteryCharging) "充電中 " else "電量 "}$batteryPct%" else ""
-            val net = if (wifiConnected) "Wi-Fi 已連線" else "無 Wi-Fi"
+            val net = if (wifiConnected) "" else "無 Wi-Fi"
             val statusLine = listOf(bat, net).filter { it.isNotEmpty() }.joinToString(" · ")
             Text(
                 statusLine,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
                 color = InkTheme.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -876,9 +893,9 @@ class DashboardActivity : ComponentActivity() {
                 ) {
                     Text(
                         "$tzChip ▾",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = InkTheme.SubInk,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkTheme.Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -887,14 +904,14 @@ class DashboardActivity : ComponentActivity() {
                         Spacer(Modifier.width(6.dp))
                         Box(
                             Modifier
-                                .widthIn(max = 136.dp)
-                                .border(1.dp, InkTheme.Divider, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                .widthIn(max = 152.dp)
+                                .border(1.2.dp, InkTheme.CardBorder, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 rocBadge,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = InkTheme.Ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -904,9 +921,9 @@ class DashboardActivity : ComponentActivity() {
                 }
                 Text(
                     now.format(DateTimeFormatter.ofPattern("M月d日 E", Locale.TAIWAN)),
-                    fontSize = 25.sp,
+                    fontSize = 27.sp,
                     fontWeight = FontWeight.Bold,
-                    lineHeight = 32.sp,
+                    lineHeight = 34.sp,
                     color = InkTheme.Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -916,9 +933,9 @@ class DashboardActivity : ComponentActivity() {
                 val bottomLine = if (lunar.isNotEmpty()) "$clockText · $lunar" else clockText
                 Text(
                     bottomLine,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = InkTheme.SubInk,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = InkTheme.Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -945,9 +962,9 @@ class DashboardActivity : ComponentActivity() {
         }) {
             if (widgetId < 0 || info == null || hostView == null) {
                 Column(Modifier.padding(vertical = 8.dp)) {
-                    Text("可將 Readest 閱讀進度或任意系統小工具固定於此。", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
+                    Text("可將 Readest 閱讀進度或任意系統小工具固定於此。", fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
                     Spacer(Modifier.height(4.dp))
-                    Text("點擊右上「選擇小工具」即可綁定。", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
+                    Text("點擊右上「選擇小工具」即可綁定。", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = InkTheme.Ink)
                 }
             } else key(widgetId, widgetRefresh) {
                 AndroidView(factory = {
@@ -985,13 +1002,13 @@ class DashboardActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
+                    Text(title, fontSize = 18.5.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
                     if (subtitle.isNotEmpty()) {
                         Text(
                             " · $subtitle",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = InkTheme.SubInk,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkTheme.Ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -1005,18 +1022,18 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun FavoritesDock(compactHeight: Boolean = false) {
+    @Composable private fun FavoritesDock() {
         val chosen = favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(maxClassicFavorites)
-        val compactDock = compactHeight && chosen.size > 6
-        val cardHeight = if (compactDock) 104.dp else 128.dp
-        val rowSpacing = if (compactDock) 10.dp else 12.dp
+        val compactDock = chosen.size > 6
+        val cardHeight = if (compactDock) 98.dp else 128.dp
+        val rowSpacing = if (compactDock) 8.dp else 12.dp
         Column(Modifier.fillMaxWidth()) {
             if (chosen.isEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("尚未選擇常用應用", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk, modifier = Modifier.weight(1f))
+                    Text("尚未選擇常用應用", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink, modifier = Modifier.weight(1f))
                     SectionAction("選擇應用") { chooseApps = true }
                 }
             } else {
@@ -1047,9 +1064,9 @@ class DashboardActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
                     Text(
                         "編輯（長按圖示亦可）",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = InkTheme.SubInk,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkTheme.Ink,
                         modifier = Modifier.clickable { chooseApps = true }.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
@@ -1059,13 +1076,13 @@ class DashboardActivity : ComponentActivity() {
 
     @Composable private fun HeaderAction(label: String, action: () -> Unit) {
         TextButton(onClick = action, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
+            Text(label, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
         }
     }
 
     @Composable private fun SectionAction(label: String, action: () -> Unit) {
         TextButton(onClick = action, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
+            Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
         }
     }
 
