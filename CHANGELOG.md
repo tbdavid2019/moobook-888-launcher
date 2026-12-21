@@ -13,6 +13,8 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
   - 將全形括號或句號前的變數全面改為 `${VAR}` 大括號形式（例如 `${PANEL_TYPE}`），避免 macOS 預設 `/bin/bash`（3.2）將 UTF-8 全形符號首位元組誤認為變數名稱而觸發 `set -u` 中止。
 
 ### Changed & Docs
+- **精簡 `momobook/README.md` 與根目錄 `README.md` 重疊段落**：
+  - 移除 `momobook/README.md` 與根目錄重複之 AI 引導教學與截圖預覽表（保留連結指向根目錄 [README.md](README.md)），使 `momobook/README.md` 專注於底層改機技術手冊、原理與手動 SOP。
 - **更新三款閱讀桌面版型實機截圖（`README.md`、`momobook/README.md`、`momobook/images/`）**：
   - 補齊 `moobook-888-launcher` 三套主題版型實機截圖（`theme1_classic.png`、`theme2_daily_prophet.png`、`theme3_roc_calendar.png`），取代舊版單一 `dashboard.png` 並同步更新文件預覽表。
 - **專案倉庫更名為 `moobook-888-launcher` 並補上非官方免責聲明（`README.md`、`momobook/README.md`、`AGENTS.md`、`NOTICE`、`docs/EINK_DESIGN.md`、`docs/PUBLICATION.md`、`settings.gradle`、`CHANGELOG.md`）**：

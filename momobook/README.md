@@ -26,71 +26,12 @@
     - [whew-inc/FakeGApps](https://github.com/whew-inc/FakeGApps)（`v6.6`）
   - Kindle 字型轉換工具：[fonttools/fonttools](https://github.com/fonttools/fonttools)（`otf2ttf` / `cu2qu`）
 
-- **第二台機器與黑白／彩色機型重要注意事項**：
-  - 每次開始前務必重新讀取新機的 `adb devices -l` 序號、`ro.boot.slot_suffix`（`_a` 或 `_b`）與 `ro.fota.version`（`V02` 需先 OTA 至 `V05` 才會開啟工程模式 ADB；高於 `V06` 需先停下確認）。
-  - 腳本與 `molauncher` App 會自動偵測 **黑白版（EPD108 A03）** vs **彩色版（ME0701-C-N A06 / Kaleido 3）**；若偵測結果不明確，會主動詢問使用者確認，切勿跨型號刷寫他人 `boot` 映像。
-  - **禁止同時啟用兩個「第三方 `CATEGORY_DEFAULT`」HOME 桌面 App**：例如同時啟用 Olauncher 與 `molauncher` 時，`cmd package set-home-activity` 雖回傳 `Success` 卻無效，HOME 解析仍會落入無法顯示的 `ResolverActivity` 並約每 0.1 秒重試，最終在 `RootWindowContainer.allResumedActivitiesIdle` 觸發 `NullPointerException` 導致 `system_server` 軟重啟（彩色機 `ME0701-C-N` V05 實測；若要更換第三方桌面，請於同一行 `adb shell` 指令中停用舊桌面並啟用新桌面）。**原廠 `com.moan.momoeinkreader/.HomeActivity` 未宣告 `CATEGORY_DEFAULT`、`com.android.settings/.FallbackHome` 僅為開機過渡，兩者皆不會與 `molauncher` 衝突，切勿停用原廠書城**；安裝完成後請以 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 確認指向 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`（而非 `ResolverActivity`）。
-
----
-
-## 🤖 給 AI / LLM 代理的安裝引導指引（For AI / LLM Agents）
-
-如果你是讀取本 GitHub Repository 並協助人類使用者改裝 **momoBOOK** 的 AI / LLM 代理，請嚴格遵守以下執行順序與安全守則，**切勿跳過第一階段直接執行 `adb` 或刷機指令**：
-
-### 1. 第一步：先教導人類手動解鎖並開啟開發者／ADB 權限（必做前置門檻）
-momoBOOK 出廠系統預設封鎖一般 Android 的「開發人員選項／USB 偵錯」與第三方 APK 安裝，電腦端無法直接透過 `adb` 連線。**在執行任何裝置指令前，你必須先用清楚的步驟引導人類在實機上完成以下手動操作：**
-
-1. **提醒備份個人資料**：告知人類「系統重置」會清除裝置內所有個人書檔、筆記與設定，操作前先確認沒有未備份的重要資料。
-2. **執行系統重置**：請人類在 momoBOOK 上進入「**設定 → 系統重置**」。
-3. **停在歡迎畫面（關鍵）**：裝置重開機停在初始歡迎畫面時，**提醒人類絕對不要點「開始」**（一旦完成初始設定進入原廠桌面，即無法使用以下手勢開啟工程模式）。
-4. **手勢解鎖進入工程模式（開啟開發者／ADB 權限）**：引導人類在歡迎畫面上依序點擊螢幕四個角落中的：**「右上 → 左下 → 右下」**，然後**再重複一次（共兩次）**，進入工程模式（`MMI1 / MMI2`）。
-5. **連接 USB 與授權除錯**：請人類使用支援資料傳輸的 USB 線連接 momoBOOK 與電腦；若螢幕跳出「允許 USB 偵錯」授權提示，請人類點選允許。
-
-> **驗證檢查點（Gate）**：在人類回報完成上述操作後，再執行 `adb devices -l` 驗證。**必須確認裝置清單出現實機序號且狀態為 `device`**（而非空清單或 `unauthorized`），才可進入後續備份與改機流程；若仍抓不到裝置，請先引導人類檢查 USB 資料線或重新確認歡迎畫面手勢是否已成功進入 `MMI1 / MMI2`。
-
-### 2. 第二步：辨識「黑白版／彩色版」與韌體版本、確認安裝範圍
-- **先檢查面板類型與韌體版本**：
-  - 腳本（`detect_panel_type`）會檢查 `/vendor/lib64/librkcfa.so`、`persist.sys.mogu.color_saturation`、`ro.fota.version`（`_A03_` vs `_A06_`）與 `waveform_version`。**若無法自動分辨黑白版或彩色版，必須直接向人類詢問確認（或請人類設定 `MOMO_PANEL_TYPE=monochrome|color`），切勿自行猜測。**
-  - 檢查 `ro.fota.version`：`V02` 需先 OTA 至 `V05`；高於 `V06` 尚無公開實測，需先停下來與人類確認。
-- 確認人類的電腦作業系統（本手冊自動化腳本以 macOS / Linux + `rkdeveloptool` 為主；Windows 使用者可改用 `rkdevtool-cli` / RKDevTool GUI 並注意 Git Bash 需 `export MSYS_NO_PATHCONV=1`）與專案所在路徑（所有指令於倉庫根目錄 `molauncher/` 執行）。
-- 詢問人類本次要安裝的項目：
-  - **必備核心**：下載軟體與修補 Loader（`00_download_assets.sh`）→ Maskrom 完整備份（`01_backup_device.sh`）→ Magisk Root ＋ `momo_open_zram` ＋ `momo_webview`（`02_root_and_modules.sh`）→ 安裝 `molauncher` 閱讀桌面 ＋ **App Store（Aurora Store）** ＋ **KOReader（含 Dropbox 外掛）** ＋ **Readest** ＋ **EinkBro** ＋ 停用原廠 OTA（`03_install_apps.sh`）。
-  - **選用項目**：microG ＋ Zygisk／Vector／FakeGApps（`00_download_assets.sh --with-microg` ＋ `04_install_microg.sh`）、閱讀 App 調校與最佳化（`optimize_reading_apps.sh`：HyRead Cromite WebView 閃退修復、speed 預編譯、翻頁加速、音量鍵翻頁、隱藏 StressTest）、`momotune.sh` 電子紙調校、Home Assistant（`ha/`）、萌典辭典（`tools/moedict2stardict.py`）、透過 Aurora Store 安裝 Kindle／HyRead／讀墨／BooxReader（若遇 PairIP 檢查執行 `fix_pairip_installer.sh`）、Kindle 繁中字型抽換、黑白／Kaleido 3 待機圖（`prepare_eink_standby.py`）。
-
-### 3. 第三步：嚴格遵守防變磚與動態偵測規範
-- **禁止寫死裝置參數與跨刷映像**：腳本會自動讀取連線裝置的 `SERIAL`、`SLOT`（`_a`／`_b`）與 `PANEL_TYPE`，絕對不可硬編碼特定序號／槽位，更不可將黑白機 `boot` 刷到彩色機（或反之）；若彩色 `A06` 需自訂 Loader，可設定 `MOMO_CUSTOM_LOADER=<路徑>`。
-- **先備份驗證，再刷寫**：必須先於 Maskrom 透過 RAM-only 修補版 Loader 讀出所有關鍵分區（不可寫入 U-Boot），並確認自己機器的 `boot${SLOT}.img` 大小正確、檔頭為 `"ANDROID!"` 且已產出 SHA-256 校驗檔後，才可修補並刷回 `boot`。
-- **刷回必驗證 & 危險參數禁區**：寫入修補後的 `boot` 後必須 `read-partition` 讀回比對 SHA-256 完全相符才可 `reboot`。**絕對禁止觸碰 `pmic_vcom`、`persist.sys.mogu.refresh_type=4`、`persist.vendor.rkcfa.decolor=1`；絕對禁止同時啟用兩個第三方 `CATEGORY_DEFAULT` HOME 桌面（會觸發 `ResolverActivity` 導致 `system_server` crash-loop）。原廠 `com.moan.momoeinkreader/.HomeActivity`（無 `CATEGORY_DEFAULT`）與 `com.android.settings/.FallbackHome` 不會造成衝突，切勿停用原廠書城**；安裝 `molauncher` 後務必驗證 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 解析結果為 `local.momobook.dashboard/...`（不可為 `ResolverActivity`）。
-- **保護隱私與收尾**：帳號密碼與 HA Token 一律由人類自行輸入／保存，不寫進任何檔案或倉庫。**務必先保持 USB 偵錯開啟，直到確認 `resolve-activity` 正確、按 Home 正常且重開機一次無異常後**，再提醒人類關閉 USB 偵錯（因 `overlay.d/momo.rc` 會讓 ADB shell 永久擁有 root）。
-- **卡機救援與收尾驗收**：若 USB 卡在 Loader 無回應，指引人類**長按實體電源鍵約 15～20 秒**強制重啟；全部完成後執行 `./momobook/scripts/verify_device.sh` 逐項驗收。
-
-> **整套自動化腳本（於倉庫根目錄執行）**：
-> ```sh
-> # 0. 下載 SPL Loader、Magisk、Cromite WebView、Aurora Store、KOReader、Readest、EinkBro（選用加 --with-microg）
-> ./momobook/scripts/00_download_assets.sh --with-microg
-> # 1. 確認人類已解鎖進入 MMI1/MMI2 並連線 ADB 後，偵測黑白/彩色與韌體版本並 Maskrom 備份全部分區
-> ./momobook/scripts/01_backup_device.sh
-> # 2. 修補自己機器的 boot + 刷回驗證 + 部署 Magisk 環境與 momo_open_zram / momo_webview
-> ./momobook/scripts/02_root_and_modules.sh
-> # 3. 編譯 molauncher 並安裝 App Store 與閱讀 App、授權、停用 OTA 與 HyRead/Readmoo 自動修復
-> ./momobook/scripts/03_install_apps.sh
-> # 4. （選用）部署 microG + Zygisk / Vector / FakeGApps
-> ./momobook/scripts/04_install_microg.sh
-> # 5. （選用）閱讀 App 調校（HyRead 閃退修復、speed 預編譯、翻頁加速、音量鍵翻頁、隱藏 StressTest）
-> ./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest
-> # 6. 整機驗收
-> ./momobook/scripts/verify_device.sh
-> ```
-
----
-
-## 實機完成畫面
-
-| 主題 1 · 經典閱讀儀表板 | 主題 2 · 預言家日報（全螢幕） |
-| :---: | :---: |
-| ![主題 1 經典閱讀儀表板](images/theme1_classic.png) | ![主題 2 預言家日報](images/theme2_daily_prophet.png) |
-| **主題 3 · 中華民國辦公日曆** | **待機畫面（116 年／2027 辦公日曆表 E-Ink 優化）** |
-| ![主題 3 中華民國辦公日曆](images/theme3_roc_calendar.png) | ![2027 行事曆待機畫面](images/standby_calendar_2027.png) |
+- **前置指引與一鍵自動化**：手動工程模式解鎖（`設定 → 系統重置` → 歡迎畫面點兩次「右上 → 左下 → 右下」進入 `MMI1/MMI2`）、AI / LLM 代理執行順序、黑白／彩色檢查點與實機截圖預覽請先參閱 **[專案首頁 README.md](../README.md)**。
+- **第二台機器與跨平台／防磚補充**：
+  - 每次開始前務必重新讀取新機的 `adb devices -l` 序號、`ro.boot.slot_suffix`（`_a`／`_b`）與 `ro.fota.version`（`V02` 需先 OTA 至 `V05`；高於 `V06` 需先停下確認）。
+  - 腳本與桌面 App 會自動偵測 **黑白版（EPD108 A03）** vs **彩色版（ME0701-C-N A06 / Kaleido 3）**；若無法自動分辨可用 `MOMO_PANEL_TYPE=monochrome|color` 指定，彩色 `A06` 若需自訂 Loader 可傳入 `MOMO_CUSTOM_LOADER=<路徑>`。
+  - 本手冊自動化腳本以 macOS / Linux + `rkdeveloptool` 為主；Windows 使用者可改用 `rkdevtool-cli` / RKDevTool GUI（Git Bash 需先設定 `export MSYS_NO_PATHCONV=1`）。
+  - **禁止同時啟用兩個「第三方 `CATEGORY_DEFAULT`」HOME 桌面 App**（會使 HOME 落入 `ResolverActivity` 並於 `RootWindowContainer.allResumedActivitiesIdle` 觸發 `NullPointerException` 導致 `system_server` 軟重啟，已於彩色機 `ME0701-C-N` V05 實測；原廠 `com.moan.momoeinkreader/.HomeActivity` 與 `FallbackHome` 不會衝突，切勿停用原廠書城）。安裝後務必以 `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT` 確認指向 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`；並確認重開機正常後再關閉 USB 偵錯。
 
 ---
 
