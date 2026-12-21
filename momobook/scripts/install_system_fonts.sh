@@ -21,6 +21,10 @@ done
 
 require_adb_device
 
+SU_CHECK="$(adb_s shell "/debug_ramdisk/su -c 'id && [ -d /data/adb/modules ] && echo MODULES_OK'" 2>/dev/null | tr -d '\r' || true)"
+echo "$SU_CHECK" | grep -q 'uid=0(root)' || die "尚未取得 Magisk Root（/debug_ramdisk/su 失敗），請先完成 ./momobook/scripts/02_root_and_modules.sh。"
+echo "$SU_CHECK" | grep -q 'MODULES_OK' || die "找不到 /data/adb/modules，請先完成 ./momobook/scripts/02_root_and_modules.sh 並重開機。"
+
 FONT_URL="https://github.com/google/fonts/raw/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf"
 FONT_LOCAL="$DOWNLOADS_DIR/NotoSansTC-VF.ttf"
 download_file "$FONT_URL" "$FONT_LOCAL"

@@ -45,7 +45,7 @@
   - [post-fs-data.sh](modules/momo_open_zram/post-fs-data.sh)
   - [service.sh](modules/momo_open_zram/service.sh)
 - `modules/momo_webview/`：替換系統 WebView 模組設定檔（[module.prop](modules/momo_webview/module.prop)）
-- `modules/momo_fonts/`：（建議）Magisk 模組：為 `zh-Hant,zh-Bopo` 掛載多字重 `NotoSansTC-VF.ttf`，取代原廠單字重 `NotoSansCJK-Regular.ttc`（[module.prop](modules/momo_fonts/module.prop)）
+- `modules/momo_fonts/`：（建議，[verify_device.sh](scripts/verify_device.sh) 預設檢查）Magisk 模組：為 `zh-Hant,zh-Bopo` 掛載多字重 `NotoSansTC-VF.ttf`，取代原廠單字重 `NotoSansCJK-Regular.ttc`（[module.prop](modules/momo_fonts/module.prop)）
 - `modules/momo_hide_stresstest/`：（選用）隱藏常駐工廠壓力測試 `com.cghs.stresstest` 的 Magisk `.replace` 模組（[module.prop](modules/momo_hide_stresstest/module.prop)）
 - `tweaks/`：
   - `keys/`：實體音量鍵翻頁（[README.md](tweaks/keys/README.md)、`gpio-keys.kl`、`momo-keys.sh`）
@@ -62,7 +62,7 @@
     - [fix_pairip_installer.sh](scripts/fix_pairip_installer.sh)：（選用）針對 Aurora Store 下載且觸發 PairIP 檢查的 App 以 `-i com.android.vending` 原地覆蓋重裝
     - [momotune.sh](scripts/momotune.sh)：黑白／彩色通用 ADB 電子紙調校腳本（刷新／DPI／全刷／對比／翻頁加速／HyRead 修復／預載精簡）
     - [optimize_reading_apps.sh](scripts/optimize_reading_apps.sh)：一鍵執行閱讀 App `speed` 預編譯、HyRead 修復、翻頁加速、音量鍵翻頁與隱藏 `StressTest`
-    - [install_system_fonts.sh](scripts/install_system_fonts.sh)：（建議）下載 `NotoSansTC-VF.ttf` 並依實機 `fonts.xml` 部署 `momo_fonts` 模組，解決原廠 `NotoSansCJK-Regular.ttc` 缺粗體字重問題
+    - [install_system_fonts.sh](scripts/install_system_fonts.sh)：（建議，[verify_device.sh](scripts/verify_device.sh) 預設檢查；略過須加 `--allow-default-fonts`）下載 `NotoSansTC-VF.ttf` 並依實機 `fonts.xml` 部署 `momo_fonts` 模組，解決原廠 `NotoSansCJK-Regular.ttc` 缺粗體字重問題
     - [verify_device.sh](scripts/verify_device.sh)：整機驗收檢查腳本
     - [_common.sh](scripts/_common.sh)：共用檢查函式庫（ADB 解鎖、動態槽位、黑白／彩色面板與韌體版本偵測、Loader 等待）
   - **專用工具腳本**：
@@ -146,7 +146,7 @@ which rkdeveloptool
 
 ---
 
-> **一般使用者請優先跑腳本**：只要依根目錄 `README.md` 的 `00` → `verify_device.sh` 執行即可；下方第三～六節的手動 `rkdeveloptool` / `magiskboot` 指令供理解原理解析或腳本失敗時單步救援參考，不必與腳本重複執行一次。
+> **一般使用者請勿與腳本混跑手動命令**：正常情況下只需依根目錄 `README.md` 依序執行 `00_download_assets.sh` → `01_backup_device.sh` → `02_root_and_modules.sh` → `03_install_apps.sh` → `optimize_reading_apps.sh` → `install_system_fonts.sh` → `verify_device.sh` 即可；下方第三～六節的手動 `rkdeveloptool` / `magiskboot` 指令僅供理解原理解析或腳本中斷時單步救援參考，重複混跑可能寫錯槽位或重複刷寫。
 
 ## 三、Maskrom 關鍵分區備份（原理與手動救援參考）
 

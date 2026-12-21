@@ -35,7 +35,12 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
   - `V05`／`V06`：可正常開啟工程模式 ADB（若彩色 `A06` 遇到 Radxa Loader 不相容，請改用 `LZ-cpu326/momobook-open` 產出 Loader 並於 `01_backup_device.sh` 與 `02_root_and_modules.sh` **兩步皆傳入同一個** `MOMO_CUSTOM_LOADER=<路徑>`）。
   - 高於 `V06`：尚無公開實測，**先停下來向人類回報與確認**。
 
-- **電腦端執行前提**：開始執行下方腳本前，請先依 [momobook/README.md](momobook/README.md#一macos-端工具準備) 備妥 `adb`、**已安裝進 `PATH` 的 `rkdeveloptool`**、JDK 17 與 Android SDK 34（`ANDROID_HOME`）。
+- **電腦端執行前提**：開始執行下方腳本前，請先依 [momobook/README.md](momobook/README.md#一macos-端工具準備) 備妥 `adb`、**已安裝進 `PATH` 的 `rkdeveloptool`**、JDK 17、Android SDK 34（`ANDROID_HOME`），以及 `curl`、`python3`、`unzip`、`git`、`shasum`。
+- **常用環境變數（視需要設定）**：
+  - `ADB_SERIAL=<序號>`：電腦同時連接多台 Android 裝置時指定目標 momoBOOK。
+  - `MOMO_PANEL_TYPE=monochrome|color`：僅在自動偵測不明且**已向人類確認面板型號**時指定，不可猜測。
+  - `MOMO_CUSTOM_LOADER=<路徑>`：彩色 `A06` 若通用 Loader 不相容時指定，且 **`01` 與 `02` 兩步須帶入同一檔案**。
+  - `MOMO_AUTO_CONFIRM=1`：僅限人工已核對 `boot` 分區與 SHA-256 後的非互動自動化確認。
 
 確認上述 `adb devices -l` 顯示 `device` 後，即可直接依序執行 `momobook/scripts/` 內的自動化腳本（於本倉庫根目錄執行）：
 
@@ -59,6 +64,7 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 #    並一次安裝 Aurora Store、Magisk、moobook-888-launcher、KOReader (+ dropboxsync.koplugin)、Readest、EinkBro
 #    （自備單檔 APK 可先放進 downloads/extra_apks/；切勿放入未拆包的 split APK，否則 adb install 會失敗），
 #    設 moobook-888-launcher 為預設主畫面、授權小工具綁定、停用原廠 FOTA OTA 更新
+#    （若偵測到多餘第三方 HOME 桌面衝突而中止，保持 USB 偵錯、依指示停用舊桌面後重跑本腳本即可）
 ./momobook/scripts/03_install_apps.sh
 
 # 4. （選用，需第 0 步已加 --with-microg）部署 microG + Zygisk / Vector / FakeGApps
@@ -70,16 +76,16 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 # 6. （建議）App 最佳化：HyRead Cromite WebView 繪本閃退修復、speed 預編譯、翻頁加速、音量鍵翻頁、隱藏 StressTest
 ./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest
 
-# 7. （標準驗收必備）部署 momo_fonts 模組：以多字重 Noto Sans TC（400/500/600/700/900）取代原廠單字重 NotoSansCJK-Regular.ttc（會重開機生效；若刻意略過，第 9 步請加 --allow-default-fonts）
+# 7. （建議，verify_device.sh 預設檢查）部署 momo_fonts 模組：以多字重 Noto Sans TC（400/500/600/700/900）取代原廠單字重 NotoSansCJK-Regular.ttc（會重開機生效；若刻意保留原廠字型，第 9 步加 --allow-default-fonts）
 ./momobook/scripts/install_system_fonts.sh
 
 # 8. （選用，先徵詢使用者同意再寫入）製作並套用待機畫面（會備份並覆寫 /data/mogu/1315464001.png）
 #    黑白機：prepare_eink_standby.py / fetch_standby_gallery.py（預設 1264x1680，請參閱 momobook/README.md 第九節完整指令）
 #    彩色 A06：先用 adb shell wm size 確認實機解析度，再加 --mode kaleido3 --size WxH
 
-# 9. 整機驗收檢查（檢查 su、momo_open_zram、momo_webview、momo_fonts、ZRAM、Cromite WebView、OTA 停用與預設 HOME；刻意未裝 momo_fonts 時改跑 ./momobook/scripts/verify_device.sh --allow-default-fonts）
+# 9. Gate A（腳本自動驗收）：檢查 su、momo_open_zram、momo_webview、momo_fonts（加 --allow-default-fonts 可僅略過字型模組）、ZRAM、Cromite WebView、OTA 停用與預設 HOME
 ./momobook/scripts/verify_device.sh
-# 10. 人工確認實機按 Home、重開機後仍正常進入 molauncher，再關閉 USB 偵錯。
+# 10. Gate B（人工實機驗收）：實機按 Home、重開機並確認開書與小工具正常後，再關閉 USB 偵錯。
 ```
 
 ### 第三步：安全護欄與動態偵測規範
@@ -115,7 +121,7 @@ moobook-888-launcher/
 │   ├── modules/
 │   │   ├── momo_open_zram/          # Magisk 模組：解除安裝鎖、解除桌面劫持、開啟 1.5 GiB ZRAM
 │   │   ├── momo_webview/            # Magisk 模組：將系統 WebView 升級為 Cromite SystemWebView
-│   │   ├── momo_fonts/              # （選用）Magisk 模組：為 zh-Hant 注入完整多字重 Noto Sans TC
+│   │   ├── momo_fonts/              # （建議）Magisk 模組：為 zh-Hant 注入完整多字重 Noto Sans TC
 │   │   └── momo_hide_stresstest/    # （選用）Magisk 模組：以 .replace 隱藏常駐工廠 App StressTest
 │   ├── tweaks/
 │   │   ├── keys/                    # 實體音量鍵翻頁（gpio-keys.kl + momo-keys.sh）
@@ -133,7 +139,7 @@ moobook-888-launcher/
 │   │   ├── fix_pairip_installer.sh        # （選用）修正 Aurora Store App 的 Google PairIP 安裝來源檢查
 │   │   ├── momotune.sh                    # 黑白／彩色通用 ADB 電子紙調校腳本（刷新/DPI/全刷/對比/加速/預載精簡）
 │   │   ├── optimize_reading_apps.sh       # 閱讀 App 預編譯、HyRead 閃退修復、翻頁加速與音量鍵翻頁一鍵套用
-│   │   ├── install_system_fonts.sh        # （選用）部署 momo_fonts 模組取代單字重 NotoSansCJK-Regular.ttc
+│   │   ├── install_system_fonts.sh        # （建議）部署 momo_fonts 模組取代單字重 NotoSansCJK-Regular.ttc
 │   │   ├── verify_device.sh               # 整機驗收檢查
 │   │   ├── patch_rk356x_spl_loader.py     # 解除 RK356x SPL Loader 32MB 0xCC 讀取遮蔽（RAM-only）
 │   │   ├── patch_microg_installer.py      # 修補 microG Installer Revived 支援 GmsCore v0.3.18+
