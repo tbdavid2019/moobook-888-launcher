@@ -40,7 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -80,14 +84,14 @@ fun DailyProphetHome(
     rocStatus: String,
     slots: List<ProphetSlotUi>,
     useLineArt: Boolean,
-    editionDeviceName: String,
     onOpenDateSettings: () -> Unit,
     onCycleQuote: () -> Unit,
     onSlotClick: (ProphetSlotUi) -> Unit,
     onSlotLongClick: (ProphetSlotUi) -> Unit,
     onEmptySlotClick: () -> Unit,
     onOpenThemeSettings: () -> Unit,
-    onOpenAllApps: () -> Unit
+    onOpenAllApps: () -> Unit,
+    onFullRefresh: () -> Unit
 ) {
     Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(
@@ -96,7 +100,7 @@ fun DailyProphetHome(
                 .windowInsetsPadding(WindowInsets.displayCutout)
                 .padding(horizontal = 10.dp, vertical = 10.dp)
                 .drawNewspaperFrame()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
             val compactVertical = maxHeight < (660.dp * fontScale)
@@ -146,9 +150,9 @@ fun DailyProphetHome(
 
                 Spacer(Modifier.height(8.dp))
                 ProphetFooter(
-                    editionDeviceName = editionDeviceName,
                     onOpenThemeSettings = onOpenThemeSettings,
-                    onOpenAllApps = onOpenAllApps
+                    onOpenAllApps = onOpenAllApps,
+                    onFullRefresh = onFullRefresh
                 )
             }
         }
@@ -156,16 +160,15 @@ fun DailyProphetHome(
 }
 
 private fun Modifier.drawNewspaperFrame(): Modifier = drawBehind {
-    val outerStroke = 1.1.dp.toPx()
-    val innerOffset = 3.5.dp.toPx()
-    val innerStroke = 1.8.dp.toPx()
-    val cornerSize = 10.dp.toPx()
+    val outerStroke = 1.2.dp.toPx()
+    val innerOffset = 4.dp.toPx()
+    val innerStroke = 2.dp.toPx()
 
     drawRect(
         color = ProphetInk,
         topLeft = Offset.Zero,
         size = size,
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = outerStroke)
+        style = Stroke(width = outerStroke)
     )
     drawRect(
         color = ProphetInk,
@@ -174,23 +177,98 @@ private fun Modifier.drawNewspaperFrame(): Modifier = drawBehind {
             (size.width - innerOffset * 2).coerceAtLeast(0f),
             (size.height - innerOffset * 2).coerceAtLeast(0f)
         ),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = innerStroke)
+        style = Stroke(width = innerStroke)
     )
-    val cStroke = 1.dp.toPx()
-    val cPad = innerOffset + 3.dp.toPx()
+
+    // Vintage broadsheet / parchment scroll corner flourishes at all 4 corners
+    val arm = 24.dp.toPx()
+    val pad = innerOffset + 3.dp.toPx()
+    val step = 5.dp.toPx()
+    val starCenter = 7.5.dp.toPx()
+    val starOuter = 5.dp.toPx()
+    val starInner = 1.7.dp.toPx()
+    val curlR = 3.2.dp.toPx()
+
     val corners = listOf(
-        Offset(cPad, cPad),
-        Offset(size.width - cPad - cornerSize, cPad),
-        Offset(cPad, size.height - cPad - cornerSize),
-        Offset(size.width - cPad - cornerSize, size.height - cPad - cornerSize)
+        Triple(pad, pad, 1f to 1f),
+        Triple(size.width - pad, pad, -1f to 1f),
+        Triple(pad, size.height - pad, 1f to -1f),
+        Triple(size.width - pad, size.height - pad, -1f to -1f)
     )
-    for (tl in corners) {
-        drawRect(
+    for ((ox, oy, dir) in corners) {
+        val (sx, sy) = dir
+        fun pt(dx: Float, dy: Float) = Offset(ox + sx * dx, oy + sy * dy)
+
+        // Outer bold stepped corner bracket with curled scroll tips
+        val bracket = Path().apply {
+            moveTo(pt(arm, 0f).x, pt(arm, 0f).y)
+            lineTo(pt(step, 0f).x, pt(step, 0f).y)
+            lineTo(pt(step, step).x, pt(step, step).y)
+            lineTo(pt(0f, step).x, pt(0f, step).y)
+            lineTo(pt(0f, arm).x, pt(0f, arm).y)
+        }
+        drawPath(
+            path = bracket,
             color = ProphetInk,
-            topLeft = tl,
-            size = androidx.compose.ui.geometry.Size(cornerSize, cornerSize),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = cStroke)
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Square, join = StrokeJoin.Miter)
         )
+
+        // Scroll volute curls along both horizontal & vertical arms
+        val scrollH = Path().apply {
+            moveTo(pt(arm, 0f).x, pt(arm, 0f).y)
+            cubicTo(
+                pt(arm + curlR * 1.4f, 0f).x, pt(arm + curlR * 1.4f, 0f).y,
+                pt(arm + curlR * 1.4f, curlR * 2.1f).x, pt(arm + curlR * 1.4f, curlR * 2.1f).y,
+                pt(arm - curlR * 0.4f, curlR * 2.1f).x, pt(arm - curlR * 0.4f, curlR * 2.1f).y
+            )
+            cubicTo(
+                pt(arm - curlR * 1.3f, curlR * 2.1f).x, pt(arm - curlR * 1.3f, curlR * 2.1f).y,
+                pt(arm - curlR * 1.3f, curlR * 0.9f).x, pt(arm - curlR * 1.3f, curlR * 0.9f).y,
+                pt(arm - curlR * 0.3f, curlR * 0.9f).x, pt(arm - curlR * 0.3f, curlR * 0.9f).y
+            )
+        }
+        drawPath(scrollH, ProphetInk, style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round))
+
+        val scrollV = Path().apply {
+            moveTo(pt(0f, arm).x, pt(0f, arm).y)
+            cubicTo(
+                pt(0f, arm + curlR * 1.4f).x, pt(0f, arm + curlR * 1.4f).y,
+                pt(curlR * 2.1f, arm + curlR * 1.4f).x, pt(curlR * 2.1f, arm + curlR * 1.4f).y,
+                pt(curlR * 2.1f, arm - curlR * 0.4f).x, pt(curlR * 2.1f, arm - curlR * 0.4f).y
+            )
+            cubicTo(
+                pt(curlR * 2.1f, arm - curlR * 1.3f).x, pt(curlR * 2.1f, arm - curlR * 1.3f).y,
+                pt(curlR * 0.9f, arm - curlR * 1.3f).x, pt(curlR * 0.9f, arm - curlR * 1.3f).y,
+                pt(curlR * 0.9f, arm - curlR * 0.3f).x, pt(curlR * 0.9f, arm - curlR * 0.3f).y
+            )
+        }
+        drawPath(scrollV, ProphetInk, style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round))
+
+        // Inner hairline accent frame
+        val innerArm = 15.dp.toPx()
+        val innerOff = 2.8.dp.toPx()
+        val hairline = Path().apply {
+            moveTo(pt(innerArm, innerOff).x, pt(innerArm, innerOff).y)
+            lineTo(pt(innerOff, innerOff).x, pt(innerOff, innerOff).y)
+            lineTo(pt(innerOff, innerArm).x, pt(innerOff, innerArm).y)
+        }
+        drawPath(hairline, ProphetInk, style = Stroke(width = 0.9.dp.toPx()))
+
+        // 4-point magical star medallion anchored in each corner
+        val sc = pt(starCenter, starCenter)
+        val star = Path().apply {
+            moveTo(sc.x, sc.y - starOuter)
+            lineTo(sc.x + starInner, sc.y - starInner)
+            lineTo(sc.x + starOuter, sc.y)
+            lineTo(sc.x + starInner, sc.y + starInner)
+            lineTo(sc.x, sc.y + starOuter)
+            lineTo(sc.x - starInner, sc.y + starInner)
+            lineTo(sc.x - starOuter, sc.y)
+            lineTo(sc.x - starInner, sc.y - starInner)
+            close()
+        }
+        drawPath(star, ProphetInk)
+        drawCircle(Color.White, radius = 1.1.dp.toPx(), center = sc)
     }
 }
 
@@ -203,7 +281,7 @@ private fun ProphetStatusStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -315,8 +393,7 @@ private fun ProphetTimeSection(
     val quote = remember(now.dayOfYear, quoteOffset) {
         DailyProphetRules.quoteFor(now.dayOfYear, quoteOffset)
     }
-    val rocYearText = "民國${RocCalendarRules.rocYear(now.year)}年"
-    val holidayLine = if (rocStatus.isNotEmpty()) "$rocYearText · $rocStatus" else rocYearText
+    val holidayLine = rocStatus
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -489,15 +566,17 @@ private fun DateDetailsColumn(
                 )
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = holidayLine,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = ProphetSubInk,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (holidayLine.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = holidayLine,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = ProphetSubInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -521,7 +600,9 @@ private fun DashedRule() {
 @Composable
 private fun ProphetAppsSectionHeader() {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         HorizontalDivider(thickness = 1.dp, color = ProphetInk, modifier = Modifier.weight(1f))
@@ -682,12 +763,14 @@ private fun ProphetAppTile(
 
 @Composable
 private fun ProphetFooter(
-    editionDeviceName: String,
     onOpenThemeSettings: () -> Unit,
-    onOpenAllApps: () -> Unit
+    onOpenAllApps: () -> Unit,
+    onFullRefresh: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -721,16 +804,20 @@ private fun ProphetFooter(
                 color = ProphetInk
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = "第 ${BuildConfig.VERSION_CODE} 版 · $editionDeviceName",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = ProphetSubInk,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Spacer(Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .border(1.dp, ProphetInk)
+                .clickable(onClick = onFullRefresh)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "全刷",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = ProphetInk
+            )
+        }
     }
 }

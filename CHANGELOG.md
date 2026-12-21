@@ -18,7 +18,7 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 
 ### Changed & Docs
 - **精簡主題 2《預言家日報》文案與改版「桌面設定」3 分頁 Tab（`DailyProphetHome.kt`、`Theme888Dialogs.kt`、`DashboardActivity.kt`）**：
-  - `DailyProphetHome` 移除中文日期下方重複的英文 `DEC 21` 改為顯示農曆日期，並精簡頂部與區塊標題中英混雜裝飾字（`每日閱讀特刊`、`電子紙閱讀首頁`、`✦ 今日時刻`、`✦ 常用程式 ✦`）。
+  - `DailyProphetHome` 與 `RocCalendarHome` 全面改用西元年顯示（移除重複的 `DEC 21` 與 `民國115年` 字樣、改顯示農曆與假日倒數），精簡頂部與區塊標題中英混雜裝飾字（`每日閱讀特刊`、`電子紙閱讀首頁`、`✦ 今日時刻`、`✦ 常用程式 ✦`），移除頁尾無意義的「第 1 版 · momoBOOK」改為實用「全刷」鈕，並將四角外框強化為捲軸卷梢與四角星徽裝飾（`drawNewspaperFrame`）。
   - `Theme888SettingsDialog` 改為「**版面主題**／**字體外觀**／**系統工具**」三分頁切換並納入「圖示黑白灰階」開關，大幅減少電子紙長列表捲動。
 - **精簡 `momobook/README.md` 與根目錄 `README.md` 重疊段落**：
   - 移除 `momobook/README.md` 與根目錄重複之 AI 引導教學與截圖預覽表（保留連結指向根目錄 [README.md](README.md)），使 `momobook/README.md` 專注於底層改機技術手冊、原理與手動 SOP。

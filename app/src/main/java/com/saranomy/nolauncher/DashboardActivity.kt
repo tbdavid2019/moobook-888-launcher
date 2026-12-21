@@ -588,7 +588,6 @@ class DashboardActivity : ComponentActivity() {
                     rocStatus = todayRocStatus,
                     slots = slotUiList,
                     useLineArt = prophetUseLineArt,
-                    editionDeviceName = editionDeviceName(),
                     onOpenDateSettings = ::openDateSettings,
                     onCycleQuote = {
                         prophetQuoteOffset = (prophetQuoteOffset + 1).mod(DailyProphetRules.QUOTES.size)
@@ -600,7 +599,12 @@ class DashboardActivity : ComponentActivity() {
                     onSlotLongClick = { slot -> editingProphetToken = slot.token },
                     onEmptySlotClick = { chooseProphetSlots = true },
                     onOpenThemeSettings = { showThemeSettings = true },
-                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) }
+                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
+                    onFullRefresh = {
+                        if (!EinkController.fullRefresh()) {
+                            message("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
+                        }
+                    }
                 )
             }
             HomeThemeRegistry.ID_ROC_CALENDAR -> {

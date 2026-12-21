@@ -287,7 +287,7 @@ private fun RocHeroSummary(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "民國${RocCalendarRules.rocYear(selectedDate.year)}年",
+                    text = "${selectedDate.year}年",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CalSubInk,
@@ -362,7 +362,7 @@ private fun RocMonthBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "民國 ${RocCalendarRules.rocYear(displayedMonth.year)} 年 ${displayedMonth.monthValue} 月（${displayedMonth.year}）",
+            text = "${displayedMonth.year} 年 ${displayedMonth.monthValue} 月",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = CalInk,
