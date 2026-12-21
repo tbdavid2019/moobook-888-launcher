@@ -264,12 +264,18 @@ class StandbyGalleryRepository(
                 append("cp '${stageFile.absolutePath}' /data/mogu/1315464001.png && ")
                 append("chown \"\$OWNER\" /data/mogu/1315464001.png && ")
                 append("chmod 644 /data/mogu/1315464001.png && ")
-                append("restorecon /data/mogu/1315464001.png")
+                append("restorecon /data/mogu/1315464001.png; ")
+                append("rm -f /data/adb/momobook-ha/dash 2>/dev/null || true; ")
+                append("resetprop -p --delete persist.sys.mogu.wallpaper 2>/dev/null || true; ")
+                append("setprop persist.sys.mogu.wallpaper data/mogu/1315464001.png")
             }
             val proc = ProcessBuilder(suBin, "-c", cmd).redirectErrorStream(true).start()
             val out = proc.inputStream.bufferedReader().readText().trim()
             val exit = proc.waitFor()
             if (exit == 0) {
+                context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).edit().putInt("dash", -1).apply()
+                context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE).edit().putInt("minutes", 0).apply()
+                DashAlarmReceiver.schedule(context, 0)
                 activeId = item.id
                 return@withContext "已設為 momoBOOK 待機背景並同步至 /sdcard/Wallpaper！"
             }

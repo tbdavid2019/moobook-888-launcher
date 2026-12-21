@@ -6,6 +6,10 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 ## 2026-12-21
 
 ### Fixed
+- **全面排查並修復動態待機與 Root 調校卡關問題（`RootTweaks.kt`、`ReadingStandbyRenderer.kt`、`DashAlarmReceiver.kt`、`StandbyGallery.kt`、`EinkTuningDialogs.kt`）**：
+  - 解除動態待機（開／立架 30 分）對 `/data/adb/momobook-ha` 目錄的強制依賴，未部署 Home Assistant 時亦可直接渲染本地儀表板／書封並寫入 `/data/mogu/dash.png`（補齊 `restorecon` 與 `DashAlarmReceiver` 獨立背景更新）。
+  - `ReadingStandbyRenderer` 新增無 HA 環境下自動讀取本地 `WeatherRepository`、`RocCalendarRepository` 與系統電量的備援顯示；`setDashMode(-1)` 與 `StandbyGallery` 套用靜態待機圖時自動切回 `data/mogu/1315464001.png` 避免互相蓋住或回報失敗。
+  - 新增 `RootTweaks.probeDeviceState` 於開啟調校視窗時同步實機實際狀態（透過 ADB 腳本啟用的翻頁加速／HyRead 修復／音量鍵／精簡服務不再顯示為關閉），並修正背景腳本重啟時的 stdin 導向與錯誤訊息回報。
 - **修復 momoBOOK 待機圖套用時 Root 失敗被靜默忽略的問題（`StandbyGallery.kt`、`03_install_apps.sh`）**：
   - `StandbyGalleryRepository.applyAsStandby` 改為在偵測到 `/data/mogu` 時嚴格回報 `su` 失敗原因（不再靜默退回無效的 `WallpaperManager.FLAG_LOCK` 並誤顯成功），並改為動態保留 `/data/mogu/1315464001.png` 原擁有者及 `chmod 644`（移除硬編碼 `u0_a98` 與 `chmod 777`），同時共用 `RootTweaks.suBinary()`。
   - `03_install_apps.sh` 安裝完成後自動在 `magisk.db` 為 `local.momobook.dashboard` UID 寫入 `su` 授權（`policies`），讓 App 內「待機背景圖庫」與「E-Ink 系統調校」可開箱即用。

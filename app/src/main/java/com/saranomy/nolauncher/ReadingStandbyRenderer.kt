@@ -2,6 +2,8 @@
 package com.saranomy.nolauncher
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
@@ -13,10 +15,13 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.icu.util.ChineseCalendar
+import android.os.BatteryManager
 import java.io.File
 import java.io.FileOutputStream
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Renders a 1264x1680 standby PNG (`files/standby_dash.png`) for momoBOOK:
@@ -71,7 +76,7 @@ object ReadingStandbyRenderer {
         paint.typeface = Typeface.DEFAULT
         paint.textSize = 52f
         cv.drawText("農曆${formatLunar(now)}", x, 320f, paint)
-        val hol = p.getString("holiday", "").orEmpty()
+        val hol = p.getString("holiday", "").orEmpty().ifEmpty { fallbackHoliday(context) }
         if (hol.isNotEmpty()) {
             paint.textSize = 46f
             cv.drawText(hol, W - x - paint.measureText(hol), 320f, paint)
@@ -79,9 +84,9 @@ object ReadingStandbyRenderer {
 
         // HA pinned message or low battery alert
         var msg = p.getString("message", "").orEmpty()
-        val batS = p.getString("battery", "").orEmpty()
-        if (p.getInt("cap", 100) < 20 && batS.contains("未充電")) {
-            msg = "電量 ${p.getInt("cap", 100)}%，請充電"
+        val (batStr, batCap, batCharging) = resolveBattery(context, p)
+        if (batCap < 20 && !batCharging) {
+            msg = "電量 $batCap%，請充電"
         }
         var shift = 0f
         if (msg.isNotEmpty()) {
@@ -97,7 +102,7 @@ object ReadingStandbyRenderer {
         }
 
         // Weather line
-        val wx = p.getString("weather", "").orEmpty()
+        val wx = p.getString("weather", "").orEmpty().ifEmpty { fallbackWeather(context) }
         var y = 430f + shift
         if (wx.isNotEmpty()) {
             paint.textSize = 60f
@@ -160,7 +165,7 @@ object ReadingStandbyRenderer {
         var upd = String.format(Locale.ROOT, "待機畫面 %02d:%02d 更新", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
         val next = p.getString("next", "").orEmpty()
         if (next.isNotEmpty()) upd += "，下次 $next"
-        val bat = p.getString("battery", "").orEmpty()
+        val bat = batStr
         drawDivider(cv, H - 150f)
         cv.drawText(upd, x, H - 80f, paint)
         if (bat.isNotEmpty()) cv.drawText(bat, W - x - paint.measureText(bat), H - 80f, paint)
@@ -260,6 +265,49 @@ object ReadingStandbyRenderer {
         paint.color = Color.BLACK
         paint.typeface = Typeface.DEFAULT
         if (bat.isNotEmpty()) cv.drawText(bat, W - x - paint.measureText(bat), barTop + 190f, paint)
+    }
+
+    fun hasCover(context: Context): Boolean = runCatching {
+        pickCover(context).let { it.exists() && it.length() > 0L }
+    }.getOrDefault(false)
+
+    private fun fallbackWeather(context: Context): String = runCatching {
+        val repo = WeatherRepository(context)
+        val city = repo.city()
+        val fc = repo.cached(city) ?: return@runCatching ""
+        val kind = WeatherRules.kind(fc.code).label
+        val cur = "${fc.temp.roundToInt()}°C "
+        "${city.name} $cur$kind · ${fc.low.roundToInt()}–${fc.high.roundToInt()}°"
+    }.getOrDefault("")
+
+    private fun fallbackHoliday(context: Context): String = runCatching {
+        val today = LocalDate.now()
+        val repo = RocCalendarRepository(context)
+        val schedules = buildMap<Int, RocYearSchedule> {
+            repo.cached(today.year)?.let { put(today.year, it) }
+            if (today.monthValue >= 10) {
+                repo.cached(today.year + 1)?.let { put(today.year + 1, it) }
+            }
+        }
+        if (schedules.isEmpty()) return@runCatching ""
+        RocCalendarRules.formatCompactStatus(schedules, today)
+    }.getOrDefault("")
+
+    private fun resolveBattery(context: Context, p: SharedPreferences): Triple<String, Int, Boolean> {
+        val raw = p.getString("battery", "").orEmpty()
+        if (raw.isNotEmpty()) {
+            return Triple(raw, p.getInt("cap", 100), !raw.contains("未充電"))
+        }
+        val b = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull() ?: return Triple("", 100, true)
+        val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        if (level < 0) return Triple("", 100, true)
+        val pct = (level * 100) / scale
+        val plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val label = if (plugged) "充電中 $pct%" else "電量 $pct%"
+        return Triple(label, pct, plugged)
     }
 
     fun pickCover(context: Context): File {

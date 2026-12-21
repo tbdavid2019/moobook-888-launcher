@@ -33,6 +33,24 @@ class DashAlarmReceiver : BroadcastReceiver() {
                             out.write((System.currentTimeMillis() / 1000L).toString().toByteArray())
                         }
                     }
+                    if (RootTweaks.getDashMode(context) >= 0) {
+                        val pending = goAsync()
+                        val appCtx = context.applicationContext
+                        Thread {
+                            try {
+                                val style = appCtx.getSharedPreferences("hacard", Context.MODE_PRIVATE)
+                                    .getString("style", "").orEmpty()
+                                if (style == "cover") RootTweaks.syncHyreadCoverIfPresent(appCtx)
+                                RootTweaks.applyRenderedStandbyToSystem(
+                                    appCtx,
+                                    DevicePanelPrefs(appCtx).resolveActivePanel()
+                                )
+                            } finally {
+                                if (wl?.isHeld == true) runCatching { wl.release() }
+                                pending.finish()
+                            }
+                        }.start()
+                    }
                 }
                 m
             }

@@ -23,18 +23,85 @@ object RootTweaks {
         "com.android.se"
     )
 
+    @Volatile
+    var lastError: String = ""
+        private set
+
     fun suBinary(): String? = listOf("/debug_ramdisk/su", "/system/bin/su", "/system/xbin/su", "su")
         .firstOrNull { path -> path == "su" || File(path).exists() }
 
     fun su(cmd: String): Boolean {
-        val bin = suBinary() ?: return false
+        val bin = suBinary()
+        if (bin == null) {
+            lastError = "找不到 su 執行檔"
+            return false
+        }
         return try {
             val proc = ProcessBuilder(bin, "-c", cmd).redirectErrorStream(true).start()
-            proc.inputStream.bufferedReader().readText()
-            proc.waitFor() == 0
-        } catch (_: Throwable) {
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            val code = proc.waitFor()
+            if (code == 0) {
+                lastError = ""
+                true
+            } else {
+                lastError = out.ifBlank { "exit=$code" }
+                false
+            }
+        } catch (t: Throwable) {
+            lastError = t.message ?: "執行失敗"
             false
         }
+    }
+
+    /**
+     * Syncs local UI toggle states with actual device files/props in a single root call,
+     * so optimizations applied via ADB scripts (e.g. optimize_reading_apps.sh) show accurately.
+     */
+    fun probeDeviceState(context: Context): Boolean {
+        val bin = suBinary() ?: return false
+        val out = try {
+            val cmd = "[ -f $FAST_SCRIPT ] && echo fast=1 || echo fast=0; " +
+                "[ -f /data/local/tmp/webview-command-line ] && echo hyread_fix=1 || echo hyread_fix=0; " +
+                "[ -f /data/adb/service.d/momo-keys.sh ] && echo keys=1 || echo keys=0; " +
+                "[ -f /data/adb/service.d/momo-gesture.sh ] && echo gesture=1 || echo gesture=0; " +
+                "(pm list packages -d --user 0 2>/dev/null | grep -q com.android.printspooler) && echo bloat=1 || echo bloat=0; " +
+                "wp=\$(getprop persist.sys.mogu.wallpaper 2>/dev/null); " +
+                "if [ -f $HA_DIR/dash ]; then echo dash=\$(cat $HA_DIR/dash 2>/dev/null); " +
+                "elif printf '%s' \"\$wp\" | grep -q 'dash\\.png'; then echo dash=0; else echo dash=-1; fi"
+            val proc = ProcessBuilder(bin, "-c", cmd).redirectErrorStream(true).start()
+            val text = proc.inputStream.bufferedReader().readText()
+            if (proc.waitFor() != 0) return false
+            text
+        } catch (_: Throwable) {
+            return false
+        }
+        val map = out.lineSequence()
+            .mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx > 0) line.substring(0, idx).trim() to line.substring(idx + 1).trim() else null
+            }.toMap()
+        val prefs = context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE)
+        val dashAlarm = context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE)
+        val probedDash = map["dash"]?.toIntOrNull()
+        val curDash = prefs.getInt("dash", -1)
+        val resolvedDash = when {
+            probedDash == null -> curDash
+            probedDash < 0 -> -1
+            probedDash == 0 && curDash > 0 -> curDash
+            else -> probedDash
+        }
+        prefs.edit()
+            .putBoolean("fast", map["fast"] == "1")
+            .putBoolean("hyread_fix", map["hyread_fix"] == "1")
+            .putBoolean("keys", map["keys"] == "1")
+            .putBoolean("gesture", map["gesture"] == "1")
+            .putBoolean("bloat_disabled", map["bloat"] == "1")
+            .putInt("dash", resolvedDash)
+            .apply()
+        if (resolvedDash >= 0) {
+            dashAlarm.edit().putInt("minutes", resolvedDash).apply()
+        }
+        return true
     }
 
     fun isFastOn(context: Context): Boolean {
@@ -165,16 +232,18 @@ object RootTweaks {
         val cmd = when (name) {
             "keys" -> if (enabled) {
                 "mkdir -p $klDir $sd && cp '$cacheDir/gpio-keys.kl' '$klDir/' && chown -R system:system /data/system/devices && chmod 644 '$klDir/gpio-keys.kl' && restorecon -R /data/system/devices && " +
+                    "pkill -f 'service.d/momo-key[s]' 2>/dev/null || true; " +
                     "cp '$cacheDir/momo-keys.sh' '$sd/' && chmod 755 '$sd/momo-keys.sh' && $rebind" +
-                    "(nohup sh '$sd/momo-keys.sh' >/dev/null 2>&1 &)"
+                    "(nohup sh '$sd/momo-keys.sh' </dev/null >/dev/null 2>&1 &)"
             } else {
                 // Bracket prevents pkill -f from matching this su -c shell command itself.
                 "n=momo-key; pkill -f 'service.d/momo-key[s]' 2>/dev/null; rm -f '$klDir/gpio-keys.kl' '$sd/'\${n}s.sh; $rebind true"
             }
             "gesture" -> if (enabled) {
-                "mkdir -p $sd && cp '$cacheDir/momo-gesture.sh' '$sd/' && chmod 755 '$sd/momo-gesture.sh' && " +
+                "mkdir -p $sd && pkill -f 'service.d/momo-gestur[e]' 2>/dev/null || true; " +
+                    "cp '$cacheDir/momo-gesture.sh' '$sd/' && chmod 755 '$sd/momo-gesture.sh' && " +
                     "{ [ -f /data/adb/momo-gesture.conf ] || cp '$cacheDir/momo-gesture.conf' /data/adb/; } && " +
-                    "(nohup sh '$sd/momo-gesture.sh' >/dev/null 2>&1 &)"
+                    "(nohup sh '$sd/momo-gesture.sh' </dev/null >/dev/null 2>&1 &)"
             } else {
                 "n=momo-gestur; pkill -f 'service.d/momo-gestur[e]' 2>/dev/null; rm -f '$sd/'\${n}e.sh; [ -w '$FTS_GESTURE_MODE' ] && echo 0 > '$FTS_GESTURE_MODE'; true"
             }
@@ -191,19 +260,25 @@ object RootTweaks {
     fun getDashMode(context: Context): Int =
         context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).getInt("dash", -1)
 
-    fun setDashMode(context: Context, minutes: Int): Boolean {
+    fun setDashMode(context: Context, minutes: Int, panelType: PanelType? = null): Boolean {
         val cmd = if (minutes < 0) {
-            "rm -f $HA_DIR/dash; resetprop -p --delete persist.sys.mogu.wallpaper"
+            "rm -f $HA_DIR/dash 2>/dev/null || true; " +
+                "resetprop -p --delete persist.sys.mogu.wallpaper 2>/dev/null || true; " +
+                "setprop persist.sys.mogu.wallpaper data/mogu/1315464001.png"
         } else {
-            "[ -d $HA_DIR ] && echo $minutes > $HA_DIR/dash"
+            "{ [ -d $HA_DIR ] && echo $minutes > $HA_DIR/dash; } || true"
         }
         val ok = su(cmd)
-        if (ok) {
-            context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).edit().putInt("dash", minutes).apply()
-            context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE).edit().putInt("minutes", minutes.coerceAtLeast(0)).apply()
-            DashAlarmReceiver.schedule(context, minutes.coerceAtLeast(0))
+        if (!ok) return false
+        if (minutes >= 0) {
+            val style = context.getSharedPreferences("hacard", Context.MODE_PRIVATE).getString("style", "").orEmpty()
+            if (style == "cover") syncHyreadCoverIfPresent(context)
+            if (!applyRenderedStandbyToSystem(context, panelType)) return false
         }
-        return ok
+        context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).edit().putInt("dash", minutes).apply()
+        context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE).edit().putInt("minutes", minutes.coerceAtLeast(0)).apply()
+        DashAlarmReceiver.schedule(context, minutes.coerceAtLeast(0))
+        return true
     }
 
     fun applyRenderedStandbyToSystem(context: Context, panelType: PanelType?): Boolean {
@@ -212,17 +287,20 @@ object RootTweaks {
         }.getOrNull() ?: return false
         return su(
             "mkdir -p /data/mogu && cp '${rendered.absolutePath}' /data/mogu/dash.tmp && mv /data/mogu/dash.tmp /data/mogu/dash.png && " +
-                "chown system:system /data/mogu/dash.png && chmod 644 /data/mogu/dash.png && setprop persist.sys.mogu.wallpaper /data/mogu/dash.png"
+                "chown system:system /data/mogu/dash.png && chmod 644 /data/mogu/dash.png && " +
+                "restorecon /data/mogu/dash.png 2>/dev/null || true; " +
+                "setprop persist.sys.mogu.wallpaper /data/mogu/dash.png"
         )
     }
 
-    fun syncHyreadCoverIfPresent(context: Context) {
+    fun syncHyreadCoverIfPresent(context: Context): Boolean {
         val filesDir = context.filesDir.absolutePath
         su(
             "pf=/data/data/com.hyread.reader.v3/shared_prefs/HIBERNATE_PIC.xml; " +
                 "f=\$(sed -n 's:.*<string name=\"LastReadCover\">\\(.*\\)</string>.*:\\1:p' \"\$pf\" 2>/dev/null); " +
                 "if [ -n \"\$f\" ] && [ -s \"\$f\" ]; then cp \"\$f\" '$filesDir/cover.jpg' && chown \$(stat -c %u:%g '$filesDir') '$filesDir/cover.jpg' && chmod 600 '$filesDir/cover.jpg'; fi"
         )
+        return ReadingStandbyRenderer.hasCover(context)
     }
 
     private fun copyTweaksAssets(context: Context): String {

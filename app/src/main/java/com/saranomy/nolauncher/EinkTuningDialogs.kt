@@ -113,6 +113,11 @@ fun EinkTuningDialog(
     var editingApp by remember { mutableStateOf<DeskApp?>(null) }
     var rootBusy by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        val synced = withContext(Dispatchers.IO) { RootTweaks.probeDeviceState(context) }
+        if (synced) tick++
+    }
+
     val globalMode = remember(tick) { EinkController.getGlobalMode(context) }
     val autoLight = remember(tick) { EinkController.isAutoLightEnabled(context) }
     val colorState = remember(tick) { EinkController.readColorSettings() }
@@ -535,6 +540,11 @@ fun WirelessAndHaToolsDialog(
     var transferRunning by remember { mutableStateOf(WirelessTransferService.running) }
     val haPrefs = remember { context.getSharedPreferences("hacard", Context.MODE_PRIVATE) }
 
+    LaunchedEffect(Unit) {
+        val synced = withContext(Dispatchers.IO) { RootTweaks.probeDeviceState(context) }
+        if (synced) tick++
+    }
+
     LaunchedEffect(transferRunning, tick) {
         if (transferRunning) {
             delay(600L)
@@ -629,26 +639,26 @@ fun WirelessAndHaToolsDialog(
             HorizontalDivider(color = Color(0xFFCCCCCC))
 
             // 2. Dynamic Standby Dashboard / Cover Mode
-            SectionTitle("動態待機畫面（需 Root ＋ momobook/ha/ 腳本）")
+            SectionTitle("動態待機畫面（需 Root）")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ChipButton("關（圖庫模式）", dashMode < 0, Modifier.weight(1f)) {
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, -1) }
-                        onMessage(if (ok) "已切回靜態待機圖" else "需要 Root 權限")
+                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, -1, panelType) }
+                        onMessage(if (ok) "已切回靜態待機圖庫" else "切換失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
                         tick++
                     }
                 }
                 ChipButton("開（使用中更新）", dashMode == 0, Modifier.weight(1f)) {
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, 0) }
-                        onMessage(if (ok) "已開啟動態待機（需已安裝 /data/adb/momobook-ha）" else "需要 Root 權限或未部署 HA 腳本")
+                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, 0, panelType) }
+                        onMessage(if (ok) "已開啟並寫入動態待機畫面" else "開啟失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
                         tick++
                     }
                 }
                 ChipButton("立架 30 分", dashMode > 0, Modifier.weight(1f)) {
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, 30) }
-                        onMessage(if (ok) "已開啟立架定時更新（充電時每 30 分重畫）" else "需要 Root 權限或未部署 HA 腳本")
+                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, 30, panelType) }
+                        onMessage(if (ok) "已開啟立架定時更新（充電時每 30 分重畫）" else "開啟失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
                         tick++
                     }
                 }
@@ -657,21 +667,28 @@ fun WirelessAndHaToolsDialog(
                 ChipButton("樣式：儀表板", style != "cover", Modifier.weight(1f)) {
                     haPrefs.edit().putString("style", "").commit()
                     scope.launch {
-                        withContext(Dispatchers.IO) {
+                        val ok = withContext(Dispatchers.IO) {
                             RootTweaks.applyRenderedStandbyToSystem(context, panelType)
                         }
-                        onMessage("已更新動態待機儀表板")
+                        onMessage(if (ok) "已更新動態待機儀表板" else "更新失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
                     }
                     tick++
                 }
                 ChipButton("樣式：書封（HyRead/momo）", style == "cover", Modifier.weight(1f)) {
                     haPrefs.edit().putString("style", "cover").commit()
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) {
-                            RootTweaks.syncHyreadCoverIfPresent(context)
-                            RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                        val (hasCover, ok) = withContext(Dispatchers.IO) {
+                            val coverOk = RootTweaks.syncHyreadCoverIfPresent(context)
+                            val applied = RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                            coverOk to applied
                         }
-                        onMessage(if (ok) "已更新書封待機圖（${panelType?.label ?: "自動"}）" else "已切換樣式，待 Root 同步後生效")
+                        onMessage(
+                            when {
+                                !ok -> "更新失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}"
+                                !hasCover -> "已切換書封樣式（尚未找到 HyRead/momoBOOK 封面，暫以儀表板顯示）"
+                                else -> "已更新書封待機圖（${panelType?.label ?: "自動"}）"
+                            }
+                        )
                     }
                     tick++
                 }
