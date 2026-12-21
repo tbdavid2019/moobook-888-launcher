@@ -105,6 +105,11 @@ for ota_pkg in com.abupdate.fota_demo_iot android.rockchip.update.service; do
   fi
 done
 
+REFRESH_TYPE="$(adb_s shell "getprop persist.sys.mogu.refresh_type" 2>/dev/null | tr -d '\r\n' || true)"
+RKCFA_DECOLOR="$(adb_s shell "getprop persist.vendor.rkcfa.decolor" 2>/dev/null | tr -d '\r\n' || true)"
+[ "$REFRESH_TYPE" != "4" ] || { log_warn "驗收失敗：persist.sys.mogu.refresh_type=4（危險禁區，會凍結螢幕）"; FAILS=$((FAILS + 1)); }
+[ "$RKCFA_DECOLOR" != "1" ] || { log_warn "驗收失敗：persist.vendor.rkcfa.decolor=1（危險禁區，會強制彩色轉黑白）"; FAILS=$((FAILS + 1)); }
+
 HOME_RES="$(adb_s shell 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | tail -n1 | tr -d '\r\n')"
 DEFAULT_HOMES="$(adb_s shell 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT' | grep -E '^[[:space:]]*[^[:space:]]+/' | sed 's/^[[:space:]]*//' | grep -v '^com\.android\.settings/\.FallbackHome$' | tr -d '\r' || true)"
 DEFAULT_HOME_COUNT="$(printf '%s\n' "$DEFAULT_HOMES" | sed '/^$/d' | wc -l | tr -d ' ')"

@@ -82,8 +82,10 @@
 若新電腦尚未安裝工具：
 
 ```sh
-# 1. ADB / Fastboot 與 Android SDK
-brew install --cask android-platform-tools android-commandlinetools
+# 1. ADB / Fastboot、JDK 17 與 Android SDK（以及下載腳本必備 CLI）
+brew install --cask android-platform-tools android-commandlinetools temurin@17
+brew install curl python3 unzip git
+java -version
 export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
 yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
 sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0"
@@ -173,7 +175,7 @@ rkdeveloptool reboot
 
 ---
 
-## 四、Magisk 修補 `boot`（含 ADB `su` 自動授權）並刷回
+## 四、Magisk 修補 `boot`（含 ADB `su` 自動授權，僅供救援參考）並刷回
 
 1. **為什麼要加 `overlay.d/momo.rc`**：momoBOOK 原廠封鎖 APK 安裝，會連帶擋掉 Magisk 自動安裝 `stub.apk`，導致 `su` 預設拒絕 `uid 2000`（ADB shell）。加入 [overlay.d/momo.rc](overlay.d/momo.rc) 可在開機完成後直接於 `magisk.db` 授權 `uid 2000`。
 2. **在實機上修補當前槽位的 `boot` 映像**（假設 `BOOT_PART="boot${SLOT}"`，例如 `boot_b`）：
@@ -209,7 +211,7 @@ rkdeveloptool reboot
 
 ---
 
-## 五、補齊 Magisk 環境並部署兩個核心模組
+## 五、補齊 Magisk 環境並部署兩個核心模組（僅供救援參考）
 
 因先前尚未裝上 Magisk App，`/data/adb/magisk/` 是空的，必須先手動補齊核心檔案，否則重開機時 `magiskd` 會印出 `Magisk environment incomplete, abort` 而跳過所有模組。
 
@@ -254,7 +256,7 @@ adb -s SERIAL reboot
 
 ---
 
-## 六、安裝 App、設定預設桌面與停用 OTA
+## 六、安裝 App、設定預設桌面與停用 OTA（僅供救援參考）
 
 重開機完成後：
 

@@ -105,33 +105,40 @@ detect_panel_type() {
   model="$(adb_s shell 'getprop ro.product.model' | tr -d '\r\n')"
   waveform="$(adb_s shell 'cat /sys/devices/platform/ebc-dev/waveform_version 2>/dev/null || true' | tr -d '\r\n')"
 
-  local combined
+  local combined color_signal=0 mono_signal=0
   combined="$(printf '%s %s %s' "$model" "$fota" "$waveform" | tr '[:upper:]' '[:lower:]')"
   if [ "$has_rkcfa" = "1" ] || printf '%s' "$combined" | grep -qE 'me0701-c|_a06_|ec070kc1|kaleido|color'; then
+    color_signal=1
+  fi
+  if [ -n "$color_sat" ] && [ "$color_sat" != "0" ]; then
+    color_signal=1
+  fi
+  if printf '%s' "$combined" | grep -qE '_a03_|ed070'; then
+    mono_signal=1
+  fi
+
+  if [ "$color_signal" -eq 1 ] && [ "$mono_signal" -eq 0 ]; then
     PANEL_TYPE="color"
     export PANEL_TYPE
-    log_info "自動偵測為【彩色版 momoBOOK】(fota=$fota, waveform=$waveform)"
+    log_info "自動偵測為【彩色版 momoBOOK】(rkcfa=$has_rkcfa, sat=$color_sat, fota=$fota, waveform=$waveform)"
     return 0
   fi
 
-  if printf '%s' "$combined" | grep -qE '_a03_|ed070'; then
+  if [ "$mono_signal" -eq 1 ] && [ "$color_signal" -eq 0 ]; then
     PANEL_TYPE="monochrome"
     export PANEL_TYPE
     log_info "自動偵測為【黑白版 momoBOOK】(fota=$fota, waveform=$waveform)"
     return 0
   fi
 
-  if [ -n "$color_sat" ] && [ "$color_sat" != "0" ]; then
-    PANEL_TYPE="color"
-    export PANEL_TYPE
-    log_info "自動偵測為【彩色版 momoBOOK】(color_saturation=$color_sat, fota=$fota)"
-    return 0
+  if [ "$color_signal" -eq 1 ] && [ "$mono_signal" -eq 1 ]; then
+    log_warn "面板偵測訊號衝突：color_signal=$color_signal（rkcfa=$has_rkcfa, sat=$color_sat），同時又出現 mono_signal=$mono_signal（model=$model, fota=$fota, waveform=$waveform）！"
   fi
 
   if [ -t 0 ]; then
     echo "" >&2
     echo "======================================================================" >&2
-    echo "無法自動判定這台裝置是「黑白版」還是「彩色版」(model=$model, fota=$fota)" >&2
+    echo "無法明確判定這台裝置是「黑白版」還是「彩色版」(model=$model, fota=$fota, rkcfa=$has_rkcfa, sat=$color_sat)" >&2
     echo "  1) 黑白版 momoBOOK (EPD108 A03)" >&2
     echo "  2) 彩色版 momoBOOK (ME0701-C-N A06 / Kaleido 3)" >&2
     printf "請選擇 [1/2]: " >&2
@@ -145,7 +152,7 @@ detect_panel_type() {
     export PANEL_TYPE
     log_info "使用者確認面板類型：PANEL_TYPE=$PANEL_TYPE"
   else
-    die "無法自動區分黑白版或彩色版（model=$model, fota=${fota}），請設定 MOMO_PANEL_TYPE=monochrome 或 MOMO_PANEL_TYPE=color 後重試。"
+    die "無法明確區分黑白版或彩色版（model=$model, fota=${fota}, rkcfa=${has_rkcfa}, sat=${color_sat}），請先人工確認實機面板後設定 MOMO_PANEL_TYPE=monochrome 或 MOMO_PANEL_TYPE=color 重試。"
   fi
 }
 

@@ -6,6 +6,11 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 ## 2026-12-21
 
 ### Added & Improved
+- **完成第 4 輪防呆強化（`_common.sh`、`verify_device.sh`、`fetch_standby_gallery.py`、`03_install_apps.sh`、`momobook/README.md`）**：
+  - `_common.sh` 的 `detect_panel_type` 改採雙向訊號比對：當彩色與黑白訊號同時衝突出現時直接列印衝突詳情並中止／詢問使用者（落實 `AGENTS.md` 歧義不猜測規範）。
+  - `verify_device.sh` 新增檢查 `persist.sys.mogu.refresh_type != 4` 與 `persist.vendor.rkcfa.decolor != 1` 硬體禁區屬性。
+  - `fetch_standby_gallery.py` 支援 `--mode photo|kaleido3` 與 `--size WxH`，且 `--apply` 覆寫 `/data/mogu/1315464001.png` 前強制互動 `[y/N]` 確認（或非互動加 `--yes`）。
+  - `03_install_apps.sh` 於多桌面 HOME 衝突時自動輸出可直接執行的 `pm disable-user --user 0 <pkg>` 指令並提醒重跑；`momobook/README.md` 補齊 `temurin@17` + 必備 CLI 安裝並將四～六節手動章節加上「僅供救援參考」。
 - **補齊新機改機文件斷層並強化 [`verify_device.sh`](momobook/scripts/verify_device.sh) 嚴格驗收閘門（`README.md`、`momobook/README.md`、`momobook/scripts/verify_device.sh`）**：
   - `verify_device.sh` 新增實質失敗判定：檢查 `su` Root、`momo_open_zram` / `momo_webview` / `momo_fonts` 模組啟用狀態（可用 `--allow-default-fonts` 略過字型模組檢查）、`/system/fonts/NotoSansTC-VF.ttf` 掛載、ZRAM Swap 容量、Cromite WebView 生效、`com.abupdate.fota_demo_iot` / `android.rockchip.update.service` OTA 停用、`com.moan.momoeinkreader` 未被誤停用，以及預設 HOME 必須解析為 `local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity`。
   - `README.md` 調整第 0 步預設改為不帶 `--with-microg`（與第 4 步選用一致）、補齊 V02 需先原廠 OTA 升 V05 再解鎖、`rkdeveloptool` `PATH` 前置條件、`downloads/extra_apks/` 不可混放 split APK、彩色 `A06` `MOMO_CUSTOM_LOADER` 須同時帶入 `01`/`02` 兩步、第 7～10 步字型／待機／驗收（含 `--allow-default-fonts`）與最後人工按 Home／重開機確認。

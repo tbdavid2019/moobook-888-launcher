@@ -94,8 +94,11 @@ if printf '%s' "$HOME_RESOLVED" | grep -q 'ResolverActivity' || [ "$DEFAULT_HOME
   log_warn "偵測到預設 HOME 解析衝突（${HOME_RESOLVED}）或同時啟用多個第三方 CATEGORY_DEFAULT 桌面！"
   log_warn "momoBOOK 同時啟用兩個第三方 HOME 桌面會觸發 ResolverActivity 導致 system_server 反覆重啟："
   printf '%s\n' "$DEFAULT_HOMES" >&2
-  log_warn "請保持 USB 偵錯開啟，並立即停用其他第三方桌面（切勿停用原廠 com.moan.momoeinkreader）："
-  log_warn "  adb shell pm disable-user --user 0 <其他第三方桌面套件名>"
+  log_warn "請保持 USB 偵錯開啟，停用其他第三方桌面後再重新執行 ./momobook/scripts/03_install_apps.sh（切勿停用原廠 com.moan.momoeinkreader）："
+  while IFS= read -r act; do
+    pkg="${act%%/*}"
+    [ -n "$pkg" ] && [ "$pkg" != "local.momobook.dashboard" ] && log_warn "  adb -s ${SERIAL} shell pm disable-user --user 0 $pkg"
+  done <<< "$DEFAULT_HOMES"
   die "因偵測到多桌面 HOME 衝突已中止，請先停用衝突的第三方桌面後重試，切勿在未解決前重開機或關閉 USB 偵錯。"
 elif [ "$HOME_RESOLVED" != "local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity" ]; then
   log_warn "預設 HOME 尚未指向 molauncher（目前解析為：${HOME_RESOLVED}），請檢查 momo_open_zram 是否已生效並重新執行 set-home-activity。"
