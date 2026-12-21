@@ -249,30 +249,32 @@ class StandbyGalleryRepository(
             FileOutputStream(stageFile).use { output -> input.copyTo(output) }
         }
         val safeName = BingArchiveParser.sanitizeFileName(item.fileName)
-        val suBin = listOf("/debug_ramdisk/su", "/system/bin/su", "/system/xbin/su")
-            .firstOrNull { File(it).exists() }
+        val suBin = RootTweaks.suBinary()
         val moguDirExists = File("/data/mogu").exists()
 
-        if (suBin != null && moguDirExists) {
+        if (moguDirExists) {
+            if (suBin == null) {
+                throw IOException("momoBOOK 需要 Root 權限才能寫入 /data/mogu/1315464001.png（目前找不到 su）")
+            }
             val cmd = buildString {
                 append("mkdir -p /sdcard/Wallpaper && ")
                 append("cp '${stageFile.absolutePath}' '/sdcard/Wallpaper/$safeName' && ")
                 append("chmod 660 '/sdcard/Wallpaper/$safeName' && ")
+                append("OWNER=\$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0) && ")
                 append("cp '${stageFile.absolutePath}' /data/mogu/1315464001.png && ")
-                append("chown u0_a98:u0_a98 /data/mogu/1315464001.png && ")
-                append("chmod 777 /data/mogu/1315464001.png && ")
+                append("chown \"\$OWNER\" /data/mogu/1315464001.png && ")
+                append("chmod 644 /data/mogu/1315464001.png && ")
                 append("restorecon /data/mogu/1315464001.png")
             }
             val proc = ProcessBuilder(suBin, "-c", cmd).redirectErrorStream(true).start()
-            val out = proc.inputStream.bufferedReader().readText()
+            val out = proc.inputStream.bufferedReader().readText().trim()
             val exit = proc.waitFor()
             if (exit == 0) {
                 activeId = item.id
                 return@withContext "已設為 momoBOOK 待機背景並同步至 /sdcard/Wallpaper！"
             }
-            if (out.isNotBlank()) {
-                // Fall through to standard Android fallback below
-            }
+            val detail = out.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""
+            throw IOException("momoBOOK 寫入待機圖失敗$detail：請於 Magisk 授權「moobook-888-launcher」Root 權限")
         }
 
         // Standard Android / unrooted fallback: export to MediaStore Pictures/Wallpaper & set lock screen

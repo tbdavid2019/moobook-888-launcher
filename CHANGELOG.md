@@ -6,6 +6,9 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 ## 2026-12-21
 
 ### Fixed
+- **修復 momoBOOK 待機圖套用時 Root 失敗被靜默忽略的問題（`StandbyGallery.kt`、`03_install_apps.sh`）**：
+  - `StandbyGalleryRepository.applyAsStandby` 改為在偵測到 `/data/mogu` 時嚴格回報 `su` 失敗原因（不再靜默退回無效的 `WallpaperManager.FLAG_LOCK` 並誤顯成功），並改為動態保留 `/data/mogu/1315464001.png` 原擁有者及 `chmod 644`（移除硬編碼 `u0_a98` 與 `chmod 777`），同時共用 `RootTweaks.suBinary()`。
+  - `03_install_apps.sh` 安裝完成後自動在 `magisk.db` 為 `local.momobook.dashboard` UID 寫入 `su` 授權（`policies`），讓 App 內「待機背景圖庫」與「E-Ink 系統調校」可開箱即用。
 - **修正 macOS Bash 3.2 環境變數緊接全形中文標點導致 `unbound variable` 的問題（`momobook/scripts/_common.sh`、`01_backup_device.sh`、`02_root_and_modules.sh`、`03_install_apps.sh`、`04_install_microg.sh`、`fix_pairip_installer.sh`、`momotune.sh`、`verify_device.sh`）**：
   - 將全形括號或句號前的變數全面改為 `${VAR}` 大括號形式（例如 `${PANEL_TYPE}`），避免 macOS 預設 `/bin/bash`（3.2）將 UTF-8 全形符號首位元組誤認為變數名稱而觸發 `set -u` 中止。
 
