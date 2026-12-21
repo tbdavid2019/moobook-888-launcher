@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.GregorianCalendar
 import java.util.Locale
 
 data class ProphetSlotUi(
@@ -206,7 +207,7 @@ private fun ProphetStatusStrip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "NO. 9¾ · 魔法部特刊",
+            text = "每日閱讀特刊",
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = ProphetSubInk,
@@ -269,7 +270,7 @@ private fun ProphetMasthead() {
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "魔法界最具權威的閱讀首頁",
+                text = "電子紙閱讀首頁",
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = ProphetSubInk,
@@ -307,8 +308,9 @@ private fun ProphetTimeSection(
     val weekdayText = remember(now.dayOfWeek) {
         now.format(DateTimeFormatter.ofPattern("EEEE", Locale.TAIWAN))
     }
-    val engDateText = remember(now.toLocalDate()) {
-        DailyProphetRules.englishMonthDay(now.toLocalDate())
+    val lunarText = remember(now.toLocalDate()) {
+        val formatted = ReadingStandbyRenderer.formatLunar(GregorianCalendar.from(now))
+        if (formatted.isNotEmpty()) "農曆$formatted" else ""
     }
     val quote = remember(now.dayOfYear, quoteOffset) {
         DailyProphetRules.quoteFor(now.dayOfYear, quoteOffset)
@@ -324,7 +326,7 @@ private fun ProphetTimeSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "✦ 魔法時刻 · WIZARDING TIME",
+                text = "✦ 今日時刻",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
@@ -372,7 +374,7 @@ private fun ProphetTimeSection(
                             maxLines = 1
                         )
                         Spacer(Modifier.height(4.dp))
-                        DateDetailsColumn(dateText, weekdayText, engDateText, holidayLine, Alignment.CenterHorizontally)
+                        DateDetailsColumn(dateText, weekdayText, lunarText, holidayLine, Alignment.CenterHorizontally)
                     }
                 } else {
                     Row(
@@ -398,7 +400,7 @@ private fun ProphetTimeSection(
                         DateDetailsColumn(
                             dateText,
                             weekdayText,
-                            engDateText,
+                            lunarText,
                             holidayLine,
                             Alignment.End,
                             modifier = Modifier.weight(0.55f)
@@ -442,7 +444,7 @@ private fun ProphetTimeSection(
 private fun DateDetailsColumn(
     dateText: String,
     weekdayText: String,
-    engDateText: String,
+    lunarText: String,
     holidayLine: String,
     alignment: Alignment.Horizontal,
     modifier: Modifier = Modifier
@@ -475,15 +477,17 @@ private fun DateDetailsColumn(
                     softWrap = false
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = engDateText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = ProphetSubInk,
-                maxLines = 1,
-                softWrap = false
-            )
+            if (lunarText.isNotEmpty()) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = lunarText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = ProphetSubInk,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
         Spacer(Modifier.height(3.dp))
         Text(
@@ -522,7 +526,7 @@ private fun ProphetAppsSectionHeader() {
     ) {
         HorizontalDivider(thickness = 1.dp, color = ProphetInk, modifier = Modifier.weight(1f))
         Text(
-            text = "  ✦ 魔法程式目錄 · APPS ✦  ",
+            text = "  ✦ 常用程式 ✦  ",
             fontSize = 14.5.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,

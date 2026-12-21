@@ -671,6 +671,7 @@ class DashboardActivity : ComponentActivity() {
                 fontChoice = fontChoice,
                 resolvedPanel = resolvedPanel,
                 fullscreenEnabled = fullscreenEnabled,
+                grayscaleIcons = grayscaleIcons,
                 prophetUseLineArt = prophetUseLineArt,
                 prophetSlotCount = slotUiList.size,
                 onSelectTheme = ::selectTheme,
@@ -681,6 +682,10 @@ class DashboardActivity : ComponentActivity() {
                 onToggleFullscreen = { enabled ->
                     fullscreenEnabled = enabled
                     themePrefs.setFullscreen(activeTheme.id, enabled)
+                },
+                onToggleGrayscaleIcons = { enabled ->
+                    grayscaleIcons = enabled
+                    LauncherPrefs(this@DashboardActivity).grayscaleIcons = enabled
                 },
                 onToggleProphetLineArt = { enabled ->
                     prophetUseLineArt = enabled

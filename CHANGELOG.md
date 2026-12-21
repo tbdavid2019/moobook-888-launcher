@@ -17,6 +17,9 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
   - 將全形括號或句號前的變數全面改為 `${VAR}` 大括號形式（例如 `${PANEL_TYPE}`），避免 macOS 預設 `/bin/bash`（3.2）將 UTF-8 全形符號首位元組誤認為變數名稱而觸發 `set -u` 中止。
 
 ### Changed & Docs
+- **精簡主題 2《預言家日報》文案與改版「桌面設定」3 分頁 Tab（`DailyProphetHome.kt`、`Theme888Dialogs.kt`、`DashboardActivity.kt`）**：
+  - `DailyProphetHome` 移除中文日期下方重複的英文 `DEC 21` 改為顯示農曆日期，並精簡頂部與區塊標題中英混雜裝飾字（`每日閱讀特刊`、`電子紙閱讀首頁`、`✦ 今日時刻`、`✦ 常用程式 ✦`）。
+  - `Theme888SettingsDialog` 改為「**版面主題**／**字體外觀**／**系統工具**」三分頁切換並納入「圖示黑白灰階」開關，大幅減少電子紙長列表捲動。
 - **精簡 `momobook/README.md` 與根目錄 `README.md` 重疊段落**：
   - 移除 `momobook/README.md` 與根目錄重複之 AI 引導教學與截圖預覽表（保留連結指向根目錄 [README.md](README.md)），使 `momobook/README.md` 專注於底層改機技術手冊、原理與手動 SOP。
 - **更新三款閱讀桌面版型實機截圖（`README.md`、`momobook/README.md`、`momobook/images/`）**：
