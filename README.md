@@ -31,33 +31,38 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 本專案同時支援 **momoBOOK 黑白版（EPD108 A03）** 與 **momoBOOK 彩色版（ME0701-C-N A06 / Kaleido 3）**，腳本與桌面 App 會自動偵測 `librkcfa.so`、`persist.sys.mogu.color_saturation`、`ro.fota.version`（`_A03_` vs `_A06_`）與 `waveform_version`。**若自動偵測無法確認機型（例如非原廠韌體或未知設備），腳本、桌面 App 與 AI 代理必須直接詢問人類確認是黑白版還是彩色版，不可自行猜測。**
 
 - **韌體版本檢查點**：
-  - `V02`：工程模式不開 ADB，請先引導人類透過原廠 OTA 升級至 `V05`。
-  - `V05`／`V06`：可正常開啟工程模式 ADB（若彩色 `A06` 遇到 Radxa Loader 不相容，可改用 `LZ-cpu326/momobook-open` 產出 Loader 並以 `MOMO_CUSTOM_LOADER=<路徑>` 傳入）。
+  - `V02`：**還沒有 ADB 時就得先檢查**：`V02` 的工程模式不開 ADB，無法直接執行 `01_backup_device.sh`，請先引導人類透過「系統設定 → 系統更新（原廠 OTA）」升級至 `V05` 後，再重新系統重置並依序點擊歡迎畫面角落解鎖。
+  - `V05`／`V06`：可正常開啟工程模式 ADB（若彩色 `A06` 遇到 Radxa Loader 不相容，請改用 `LZ-cpu326/momobook-open` 產出 Loader 並於 `01_backup_device.sh` 與 `02_root_and_modules.sh` **兩步皆傳入同一個** `MOMO_CUSTOM_LOADER=<路徑>`）。
   - 高於 `V06`：尚無公開實測，**先停下來向人類回報與確認**。
+
+- **電腦端執行前提**：開始執行下方腳本前，請先依 [momobook/README.md](momobook/README.md#一macos-端工具準備) 備妥 `adb`、**已安裝進 `PATH` 的 `rkdeveloptool`**、JDK 17 與 Android SDK 34（`ANDROID_HOME`）。
 
 確認上述 `adb devices -l` 顯示 `device` 後，即可直接依序執行 `momobook/scripts/` 內的自動化腳本（於本倉庫根目錄執行）：
 
 ```sh
 # 0. 下載官方 SPL Loader（並解除 0xCC）、Magisk v30.7、Cromite WebView、
 #    App Store (Aurora Store)、KOReader (+ Dropbox 外掛)、Readest、EinkBro
-#    （若要一併安裝 microG / Zygisk / Vector / FakeGApps，加上 --with-microg）
-./momobook/scripts/00_download_assets.sh --with-microg
+./momobook/scripts/00_download_assets.sh
+# （若確定要執行第 4 步選用 microG / Zygisk / Vector / FakeGApps，改跑下方指令一併下載套件）
+# ./momobook/scripts/00_download_assets.sh --with-microg
 
 # 1. 動態偵測裝置序號與槽位，進入 Maskrom 完整備份關鍵分區並驗證 ANDROID! 與 SHA-256
+# （彩色 A06 若需自訂 Loader：MOMO_CUSTOM_LOADER=/path/to/a06_loader.bin ./momobook/scripts/01_backup_device.sh）
 ./momobook/scripts/01_backup_device.sh
 
 # 2. 修補當前槽位 boot（含 overlay.d/momo.rc）、刷回並讀回驗證 SHA-256，
 #    部署 /data/adb/magisk/、解除安裝鎖／桌面劫持／1.5G ZRAM 與 Cromite WebView
+# （彩色 A06 若使用自訂 Loader，這裡也要帶入同一個 MOMO_CUSTOM_LOADER）
 ./momobook/scripts/02_root_and_modules.sh
 
-# 3. 編譯 moobook-888-launcher，並一次安裝 App Store (Aurora Store) 與全套 App：
-#    Magisk、moobook-888-launcher、KOReader (+ dropboxsync.koplugin)、Readest、EinkBro
-#    （若有自行準備 Kindle / HyRead 等 APK 亦可先放進 downloads/extra_apks/），
+# 3. 編譯 moobook-888-launcher（若 APK 不存在會自動編譯，強制重編請加 --rebuild），
+#    並一次安裝 Aurora Store、Magisk、moobook-888-launcher、KOReader (+ dropboxsync.koplugin)、Readest、EinkBro
+#    （自備單檔 APK 可先放進 downloads/extra_apks/；切勿放入未拆包的 split APK，否則 adb install 會失敗），
 #    設 moobook-888-launcher 為預設主畫面、授權小工具綁定、停用原廠 FOTA OTA 更新
 ./momobook/scripts/03_install_apps.sh
 
-# 4. （選用）部署 microG + Zygisk / Vector / FakeGApps，讓需 GMS 的商店 App 正常運作
-./momobook/scripts/04_install_microg.sh
+# 4. （選用，需第 0 步已加 --with-microg）部署 microG + Zygisk / Vector / FakeGApps
+# ./momobook/scripts/04_install_microg.sh
 
 # 5. （選用）若從 Aurora Store 安裝的 App 出現 Google Play 檢查（PairIP），原地重裝修復
 # ./momobook/scripts/fix_pairip_installer.sh com.onyx.galaxy.global.booxreader
@@ -68,7 +73,11 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 # 7. （建議）部署 momo_fonts 模組：以多字重 Noto Sans TC（400/500/600/700/900）取代原廠單字重 NotoSansCJK-Regular.ttc（會重開機生效）
 ./momobook/scripts/install_system_fonts.sh
 
-# 8. 整機驗收檢查
+# 8. （選用，先徵詢使用者同意再寫入）製作並套用待機畫面（會備份並覆寫 /data/mogu/1315464001.png）
+#    黑白機：./momobook/scripts/prepare_eink_standby.py / fetch_standby_gallery.py（預設 1264x1680）
+#    彩色 A06：先用 adb shell wm size 確認實機解析度，再加 --mode kaleido3 --size WxH
+
+# 9. 整機驗收檢查（檢查 su、momo_open_zram、momo_webview、momo_fonts、ZRAM、Cromite WebView、OTA 停用與預設 HOME）
 ./momobook/scripts/verify_device.sh
 ```
 

@@ -88,16 +88,23 @@ export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
 yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
 sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0"
 
-# 2. 編譯 Rockchip rkdeveloptool（取代 Windows RKDevTool.exe）
+# 2. 編譯 Rockchip rkdeveloptool（取代 Windows RKDevTool.exe）並放入 PATH
 brew install cmake pkg-config libusb autoconf automake
 git clone --depth 1 https://gitlab.com/pine64-org/quartz-bsp/rkdeveloptool.git
 cd rkdeveloptool
 cmake -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DCMAKE_CXX_FLAGS="-isystem /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1"
 cmake --build build --target rkdeveloptool -j4
+sudo install -m 755 build/rkdeveloptool /usr/local/bin/rkdeveloptool
+# 若未安裝到 /usr/local/bin，亦可暫時於同一終端執行：export PATH="$PWD/build:$PATH"
+which rkdeveloptool
 ```
 
-### 下載必要軟體與原始檔
+> 若使用彩色版 `A06` 且 Radxa 通用 Loader 不相容，請於 `01_backup_device.sh` 與 `02_root_and_modules.sh` **兩步皆傳入同一個** `MOMO_CUSTOM_LOADER=/完整路徑/a06_loader.bin`。
+
+### 手動下載備援（建議優先直接執行 `00_download_assets.sh` 自動準備）
+
+> 若 `00_download_assets.sh` 無法連線或需手動替換檔案，再手動下載以下原始檔：
 
 1. **RK356x SPL Loader**：
    `https://dl.radxa.com/rock3/images/loader/rock-3b/rk356x_spl_loader_ddr1056_v1.10.111.bin`
@@ -440,17 +447,23 @@ adb -s SERIAL shell "am force-stop org.koreader.launcher"
 
 ### 轉檔與套用指令
 
+> **先取得使用者確認並備份原圖**：`/data/mogu/1315464001.png` 是實機目前顯示中的系統待機畫面；套用前請先徵詢使用者同意，並建議先從實機備份原圖，切勿未經詢問直接覆寫。
+
 ```sh
+# 0. （彩色機／不明機型必查）先確認實機面板解析度（momoBOOK 黑白 A03 為 1264x1680）
+adb -s SERIAL shell wm size
+
 # 1. 下載該年度官方辦公日曆表圖片（以 2027 / 116 年為例）
 curl -sL "https://www.dgpa.gov.tw/uploads/dgpa/files/202605/2fc6f836-396d-4d05-8add-5d2f0db5612f.jpg" -o dgpa_calendar.jpg
 
-# 2. 轉為 1264 × 1680 E-Ink 優化 PNG
+# 2. 轉為 1264 × 1680 E-Ink 優化 PNG（彩色機加上 --mode kaleido3 --size <實際WxH>）
 uvx --from pillow python momobook/scripts/prepare_eink_standby.py dgpa_calendar.jpg standby_calendar.png
 
-# 3. 放入原廠相簿目錄並立即寫入系統目前待機圖槽位
+# 3. 備份原圖、放入原廠相簿目錄並寫入系統目前待機圖槽位
 adb -s SERIAL push standby_calendar.png /data/local/tmp/standby_calendar.png
 adb -s SERIAL shell "/debug_ramdisk/su -c '
 mkdir -p /sdcard/Wallpaper
+[ -f /data/mogu/1315464001.png ] && cp /data/mogu/1315464001.png /sdcard/Wallpaper/standby_backup_orig.png || true
 cp /data/local/tmp/standby_calendar.png /sdcard/Wallpaper/dgpa_calendar.png
 chmod 660 /sdcard/Wallpaper/dgpa_calendar.png
 OWNER=\$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0)
@@ -462,39 +475,31 @@ rm -f /data/local/tmp/standby_calendar.png
 '"
 ```
 
-> 若日後要恢復原廠 `momoBOOK` 待機畫面，只需在桌面「全部 App」開啟原廠設定（`com.moan.setting`）重選系統桌布，或將 `/vendor/media/standby.png` 複製回 `/data/mogu/1315464001.png` 即可。
+> 若日後要恢復原廠 `momoBOOK` 待機畫面，只需在桌面「全部 App」開啟原廠設定（`com.moan.setting`）重選系統桌布，或將 `/sdcard/Wallpaper/standby_backup_orig.png`（或 `/vendor/media/standby.png`）複製回 `/data/mogu/1315464001.png` 即可。
 
-> **若使用於彩色電子紙主機（Kaleido 3）**：[prepare_eink_standby.py](scripts/prepare_eink_standby.py) 另支援 `--mode kaleido3 --size WxH`（套用 R3 配方：對比 `1.20`、亮度 `0.985`、亮度層銳化 `1.8x`，不提亮暗部、不增豔、不抬高黑位）；完整彩色機注意事項見 [docs/EINK_DESIGN.md](../docs/EINK_DESIGN.md)。彩色版 momoBOOK（A06）須備份並只修補自己機器的 `boot`，切勿跨型號／跨韌體混刷他人 `boot` 映像，亦不可將 momoBOOK RK3566 腳本用於非 momoBOOK 品牌之彩色閱讀器。
+> **若使用於彩色電子紙主機（Kaleido 3）**：[prepare_eink_standby.py](scripts/prepare_eink_standby.py) 另支援 `--mode kaleido3 --size WxH`（務必先以 `adb shell wm size` 確認實機解析度再填入 `--size`，勿直接套用 `docs/EINK_DESIGN.md` 的 7.8 吋 `1404x1872` 範例；套用 R3 配方：對比 `1.20`、亮度 `0.985`、亮度層銳化 `1.8x`，不提亮暗部、不增豔、不抬高黑位）；完整彩色機注意事項見 [docs/EINK_DESIGN.md](../docs/EINK_DESIGN.md)。彩色版 momoBOOK（A06）須備份並只修補自己機器的 `boot`，切勿跨型號／跨韌體混刷他人 `boot` 映像，亦不可將 momoBOOK RK3566 腳本用於非 momoBOOK 品牌之彩色閱讀器。
 
 ---
 
 ## 十、整機驗收檢查與還原
 
 ### 驗收指令
-```sh
-adb -s SERIAL shell "
-getprop ro.boot.slot_suffix
-getprop ro.build.type                 # 應為 userdebug
-echo pkg=[\$(getprop ro.launcher.package.name)]  # 應為 []
-/debug_ramdisk/su -c 'id; /debug_ramdisk/magisk -v; ls /data/adb/modules; free -m'
-dumpsys webviewupdate | grep -E 'Current WebView package|Valid package'
-cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT   # 須為 local.momobook.dashboard/...，不可為 ResolverActivity
-pm list packages -d --user 0
-"
-```
+直接執行 [`./momobook/scripts/verify_device.sh`](scripts/verify_device.sh)（確認 `su`、Magisk 模組 `momo_open_zram` / `momo_webview` / `momo_fonts`、ZRAM Swap、Cromite WebView、OTA 停用、`com.moan.momoeinkreader` 未被誤停用，以及預設 HOME 為 `local.momobook.dashboard/...`；若刻意略過 `install_system_fonts.sh` 可加 `--allow-default-fonts`），確認按 Home 與重開機皆正常後再關閉 USB 偵錯。
 
 ### 還原原廠
-- **停用模組與還原原廠桌面**（停用 `momo_open_zram` 後系統會恢復 `ro.launcher.*` 指向原廠 `com.moan.momoeinkreader/.HomeActivity`，並一併停用或移除 `molauncher`）：
+- **停用所有改機模組並還原原廠桌面**（停用 `momo_open_zram` 後系統會恢復 `ro.launcher.*` 指向原廠 `com.moan.momoeinkreader/.HomeActivity`，同時停用 `momo_webview`、`momo_fonts`、`momo_hide_stresstest` 等可選模組與 OTA 阻擋）：
   ```sh
   adb -s SERIAL shell "/debug_ramdisk/su -c '
   pm disable-user --user 0 local.momobook.dashboard 2>/dev/null || true
   pm default-state --user 0 com.abupdate.fota_demo_iot
   pm default-state --user 0 android.rockchip.update.service 2>/dev/null || true
-  touch /data/adb/modules/momo_open_zram/disable /data/adb/modules/momo_webview/disable
+  for m in momo_open_zram momo_webview momo_fonts momo_hide_stresstest; do
+    [ -d \"/data/adb/modules/\$m\" ] && touch \"/data/adb/modules/\$m/disable\"
+  done
   '"
   adb -s SERIAL reboot
   ```
-- **刷回原廠 `boot_{a|b}.img`**（於 Maskrom + `rk356x_spl_loader_patched.bin` 寫回當初備份的 `boot_{a|b}.img`）。
+- **刷回原廠 `boot_{a|b}.img`**（於 Maskrom + RAM-only 解鎖 Loader 寫回當初備份的 `boot_{a|b}.img`，即可移除 Magisk Root 恢復完全原廠狀態）。
 
 ---
 
@@ -514,12 +519,20 @@ pm list packages -d --user 0
 - **Magisk App 授權表不彈窗時**：若手動執行 `su` 被拒絕且未彈窗，可用 `adb shell su -c "magisk --sqlite \"INSERT OR REPLACE INTO policies (uid,policy,until,logging,notification) VALUES(<uid>,2,0,1,0)\""` 直接授權。
 
 ### 3. 效能調校、無線傳書、音量鍵翻頁、HA 與萌典辭典
-- **翻頁加速（同電壓不升壓）**：執行 `./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest`（或於 `molauncher` 內建「E-Ink 電子紙與系統調校」介面開啟），可將 CPU 最低頻率設為 `1104 MHz`、GPU 設為 `600 MHz`（仍在 `825 mV` 最低電壓檔，開機延遲 15 秒避開原廠重置），並為閱讀 App 執行 `cmd package compile -m speed -f` 與隱藏常駐 `StressTest`。
+- **翻頁加速與 E-Ink 調校（同電壓不升壓）**：執行 `./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest`（或於 `molauncher` 內建「E-Ink 電子紙與系統調校」介面開啟），可將 CPU 最低頻率設為 `1104 MHz`、GPU 設為 `600 MHz`（仍在 `825 mV` 最低電壓檔，開機延遲 15 秒避開原廠重置），並為閱讀 App 執行 `cmd package compile -m speed -f` 與隱藏常駐 `StressTest`。若要手動微調模式／DPI／殘影抑制／對比或查詢全部子命令（`status` / `mode` / `app` / `color` / `contrast` / `light` / `fast` / `hyread-fix` / `bloat` / `full` / `reset`）：
+  ```sh
+  adb -s SERIAL shell sh /data/local/tmp/momotune.sh help
+  ```
 - **無線傳書 & 純文字轉 EPUB**：於 `molauncher` 開啟「無線傳書」，同 Wi-Fi 瀏覽器輸入 `http://閱讀器IP:8080` 與 4 位數 PIN 即可傳書至 `/sdcard/Books` 或貼上文章轉為 EPUB 2（閒置 30 分鐘自動關閉）。
 - **KOReader 繁中字型、排版與萌典辭典**：
-  - 若裝置已安裝 HyRead，可直接複製其內附之 3 套 **SIL OFL 1.1** 開源繁中字型至 KOReader（切勿複製同目錄之商業 `DF*` 華康字型），或使用桌面內建的 `huninn.ttf`／`iansui.ttf`：
+  - 直接推送本倉庫內建之 **SIL OFL 1.1** 開源字型（`huninn.ttf`／`iansui.ttf`）至 KOReader（或執行 `./momobook/scripts/optimize_reading_apps.sh --setup-koreader` 自動部署與套用下方排版設定）：
     ```sh
-    adb shell su -c 'mkdir -p /sdcard/koreader/fonts && cd /data/data/com.hyread.reader.v3/files && cp source_han_regular.otf jf-openhuninn-2.1.ttf Iansui-Regular.ttf /sdcard/koreader/fonts/'
+    adb -s SERIAL shell mkdir -p /sdcard/koreader/fonts
+    adb -s SERIAL push app/src/main/res/font/huninn.ttf app/src/main/res/font/iansui.ttf /sdcard/koreader/fonts/
+    ```
+  - （選用）若裝置已安裝 HyRead，亦可複製其私有目錄內附之開源字型（切勿複製同目錄之商業 `DF*` 華康字型）：
+    ```sh
+    adb -s SERIAL shell su -c 'mkdir -p /sdcard/koreader/fonts && cd /data/data/com.hyread.reader.v3/files && cp source_han_regular.otf jf-openhuninn-2.1.ttf Iansui-Regular.ttf /sdcard/koreader/fonts/'
     ```
   - 建議於 `settings.reader.lua` 設定 `["txt_preformatted"] = 0`（依段落重排 `.txt`）與 `["text_lang_fallback"] = "zh-TW"`（繁中標點置中與避頭尾）；並可用 [moedict2stardict.py](tools/moedict2stardict.py) 將 `g0v/moedict-data` 的 `dict-revised.json.xz` 轉成 StarDict 放至 `/sdcard/koreader/data/dict/moedict/`（僅供個人使用，遵守 CC BY-ND 3.0 TW）。
 - **Home Assistant 與動態待機儀表板／書封**：詳見 [ha/README.md](ha/README.md)；音量鍵翻頁與實驗性關螢幕手勢詳見 [tweaks/keys/README.md](tweaks/keys/README.md) 與 [tweaks/gesture/README.md](tweaks/gesture/README.md)。
