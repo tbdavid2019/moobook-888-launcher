@@ -84,9 +84,11 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 
 ## 實機畫面（momoBOOK 1264 × 1680）
 
-| 閱讀桌面（`moobook-888-launcher` 統一電子紙版面） | 待機畫面（116 年／2027 辦公日曆表 E-Ink 優化） |
+| 主題 1 · 經典閱讀儀表板 | 主題 2 · 預言家日報（全螢幕） |
 | :---: | :---: |
-| ![閱讀桌面實機截圖](momobook/images/dashboard.png) | ![2027 行事曆待機畫面](momobook/images/standby_calendar_2027.png) |
+| ![主題 1 經典閱讀儀表板](momobook/images/theme1_classic.png) | ![主題 2 預言家日報](momobook/images/theme2_daily_prophet.png) |
+| **主題 3 · 中華民國辦公日曆** | **待機畫面（116 年／2027 辦公日曆表 E-Ink 優化）** |
+| ![主題 3 中華民國辦公日曆](momobook/images/theme3_roc_calendar.png) | ![2027 行事曆待機畫面](momobook/images/standby_calendar_2027.png) |
 
 ---
 

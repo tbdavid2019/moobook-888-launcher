@@ -86,16 +86,18 @@ momoBOOK 出廠系統預設封鎖一般 Android 的「開發人員選項／USB �
 
 ## 實機完成畫面
 
-| 閱讀桌面（`molauncher` 統一電子紙版面） | 待機畫面（116 年／2027 辦公日曆表 E-Ink 優化） |
+| 主題 1 · 經典閱讀儀表板 | 主題 2 · 預言家日報（全螢幕） |
 | :---: | :---: |
-| ![閱讀桌面實機截圖](images/dashboard.png) | ![2027 行事曆待機畫面](images/standby_calendar_2027.png) |
+| ![主題 1 經典閱讀儀表板](images/theme1_classic.png) | ![主題 2 預言家日報](images/theme2_daily_prophet.png) |
+| **主題 3 · 中華民國辦公日曆** | **待機畫面（116 年／2027 辦公日曆表 E-Ink 優化）** |
+| ![主題 3 中華民國辦公日曆](images/theme3_roc_calendar.png) | ![2027 行事曆待機畫面](images/standby_calendar_2027.png) |
 
 ---
 
 ## 資料夾結構
 
 - `README.md`：本標準作業手冊
-- `images/`：實機完成截圖與轉換範例（[dashboard.png](images/dashboard.png)、[standby_calendar_2027.png](images/standby_calendar_2027.png)）
+- `images/`：實機完成截圖與轉換範例（[theme1_classic.png](images/theme1_classic.png)、[theme2_daily_prophet.png](images/theme2_daily_prophet.png)、[theme3_roc_calendar.png](images/theme3_roc_calendar.png)、[standby_calendar_2027.png](images/standby_calendar_2027.png)）
 - [overlay.d/momo.rc](overlay.d/momo.rc)：寫入 `boot` ramdisk，於開機完成時授權 ADB shell（`uid 2000`）使用 `su`
 - `modules/momo_open_zram/`：解除安裝限制、解除桌面劫持、開啟 1.5 GiB ZRAM 的 Magisk 模組
   - [module.prop](modules/momo_open_zram/module.prop)
