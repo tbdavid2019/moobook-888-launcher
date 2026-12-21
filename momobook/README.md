@@ -146,9 +146,11 @@ which rkdeveloptool
 
 ---
 
-## 三、Maskrom 完整備份關鍵分區
+> **一般使用者請優先跑腳本**：只要依根目錄 `README.md` 的 `00` → `verify_device.sh` 執行即可；下方第三～六節的手動 `rkdeveloptool` / `magiskboot` 指令供理解原理解析或腳本失敗時單步救援參考，不必與腳本重複執行一次。
 
-原廠 U-Boot Loader 與公開 SPL Loader 會將超過 32MB 的讀取（包含 `boot_a`/`boot_b`）遮蔽為 `0xCC`。以下流程**只在 Maskrom RAM 載入修補過的 SPL Loader，不動 flash 上的 U-Boot**：
+## 三、Maskrom 關鍵分區備份（原理與手動救援參考）
+
+原廠 U-Boot Loader 與公開 SPL Loader 會將超過 32MB 的讀取（包含 `boot_a`/`boot_b`）遮蔽為 `0xCC`。以下流程**只在 Maskrom RAM 載入修補過的 SPL Loader，不動 flash 上的 U-Boot**（含 `boot_a/boot_b` 等全部列明之關鍵分區，非整顆 eMMC 映像）：
 
 ```sh
 adb -s SERIAL reboot loader

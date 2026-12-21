@@ -127,6 +127,9 @@ def push_gallery(gallery_dir: Path, apply_name: str | None = None) -> None:
         tmp_remote = "/data/local/tmp/standby_apply.png"
         subprocess.run(["adb", "-s", serial, "push", str(target), tmp_remote], check=True)
         apply_cmd = (
+            f"mkdir -p /sdcard/Wallpaper && "
+            f"if [ -f /data/mogu/1315464001.png ] && [ ! -f /sdcard/Wallpaper/standby_backup_orig.png ]; then "
+            f"cp /data/mogu/1315464001.png /sdcard/Wallpaper/standby_backup_orig.png; fi && "
             f"OWNER=$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0) && "
             f"cp {tmp_remote} /data/mogu/1315464001.png && "
             f"chown $OWNER /data/mogu/1315464001.png && "

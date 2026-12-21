@@ -70,15 +70,16 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 # 6. （建議）App 最佳化：HyRead Cromite WebView 繪本閃退修復、speed 預編譯、翻頁加速、音量鍵翻頁、隱藏 StressTest
 ./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest
 
-# 7. （建議）部署 momo_fonts 模組：以多字重 Noto Sans TC（400/500/600/700/900）取代原廠單字重 NotoSansCJK-Regular.ttc（會重開機生效）
+# 7. （標準驗收必備）部署 momo_fonts 模組：以多字重 Noto Sans TC（400/500/600/700/900）取代原廠單字重 NotoSansCJK-Regular.ttc（會重開機生效；若刻意略過，第 9 步請加 --allow-default-fonts）
 ./momobook/scripts/install_system_fonts.sh
 
 # 8. （選用，先徵詢使用者同意再寫入）製作並套用待機畫面（會備份並覆寫 /data/mogu/1315464001.png）
-#    黑白機：./momobook/scripts/prepare_eink_standby.py / fetch_standby_gallery.py（預設 1264x1680）
+#    黑白機：prepare_eink_standby.py / fetch_standby_gallery.py（預設 1264x1680，請參閱 momobook/README.md 第九節完整指令）
 #    彩色 A06：先用 adb shell wm size 確認實機解析度，再加 --mode kaleido3 --size WxH
 
-# 9. 整機驗收檢查（檢查 su、momo_open_zram、momo_webview、momo_fonts、ZRAM、Cromite WebView、OTA 停用與預設 HOME）
+# 9. 整機驗收檢查（檢查 su、momo_open_zram、momo_webview、momo_fonts、ZRAM、Cromite WebView、OTA 停用與預設 HOME；刻意未裝 momo_fonts 時改跑 ./momobook/scripts/verify_device.sh --allow-default-fonts）
 ./momobook/scripts/verify_device.sh
+# 10. 人工確認實機按 Home、重開機後仍正常進入 molauncher，再關閉 USB 偵錯。
 ```
 
 ### 第三步：安全護欄與動態偵測規範
