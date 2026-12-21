@@ -88,7 +88,7 @@ fun Theme888SettingsDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("桌面設定", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("桌面設定", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -117,7 +117,7 @@ fun Theme888SettingsDialog(
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 14.5.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (active) Color.White else Color.Black,
                                 maxLines = 1,
@@ -140,7 +140,7 @@ fun Theme888SettingsDialog(
         } else null,
         actions = {
             TextButton(onClick = onDismiss) {
-                Text("完成", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text("完成", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
         }
     ) {
@@ -155,7 +155,7 @@ fun Theme888SettingsDialog(
         ) {
             when (selectedTab) {
                 0 -> {
-                    Text("選擇首頁主題", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    Text("選擇首頁主題", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     HomeThemeRegistry.themes.forEach { spec ->
                         val isSelected = spec.id == activeTheme.id
                         Row(
@@ -184,8 +184,8 @@ fun Theme888SettingsDialog(
                             )
                             Spacer(Modifier.width(6.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(spec.title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                Text(spec.subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+                                Text(spec.title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text(spec.subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
                             }
                         }
                     }
@@ -241,7 +241,7 @@ fun Theme888SettingsDialog(
                 }
 
                 1 -> {
-                    Text("介面字體（英數 JetBrains Mono）", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    Text("介面字體（英數 JetBrains Mono）", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -271,7 +271,7 @@ fun Theme888SettingsDialog(
                             ) {
                                 Text(
                                     text = if (selectedFont) "● $shortLabel" else shortLabel,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Black,
                                     maxLines = 1,
@@ -280,7 +280,7 @@ fun Theme888SettingsDialog(
                             }
                         }
                     }
-                    Text(fontChoice.subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+                    Text(fontChoice.subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
 
                     HorizontalDivider(color = Color(0xFFCCCCCC))
 
@@ -354,8 +354,8 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+            Text(title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            Text(subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
         }
         Spacer(Modifier.width(8.dp))
         Switch(
@@ -380,8 +380,8 @@ private fun SettingsLinkRow(title: String, subtitle: String, onClick: () -> Unit
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp)
     ) {
-        Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-        Text(subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+        Text(title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+        Text(subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
     }
 }
 

@@ -780,7 +780,7 @@ private fun ReadingLogSummary(r30: String) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+    Text(text, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
 }
 
 @Composable
@@ -812,7 +812,7 @@ private fun ChipButton(
     ) {
         Text(
             text = if (selected) "● $text" else text,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             color = if (enabled) Color.Black else Color(0xFF888888),
             maxLines = 1,
@@ -835,9 +835,9 @@ private fun ChoiceTile(
             .clickable(onClick = onClick)
             .padding(12.dp)
     ) {
-        Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+        Text(title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
         Spacer(Modifier.height(3.dp))
-        Text(subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+        Text(subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
     }
 }
 
@@ -858,8 +858,8 @@ private fun RootToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            Text(subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            Text(subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
         }
         Spacer(Modifier.width(8.dp))
         Box(
@@ -867,7 +867,7 @@ private fun RootToggleRow(
                 .border(if (checked) 2.dp else 1.dp, Color.Black, RoundedCornerShape(6.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            Text(if (checked) "已開啟" else "關閉", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            Text(if (checked) "已開啟" else "關閉", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
         }
     }
 }

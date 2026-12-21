@@ -69,11 +69,11 @@ fun AppCard(
 ) {
     val shape = RoundedCornerShape(14.dp)
     val baseFontSize = when {
-        columns <= 3 && cardHeight >= 180.dp -> 18.sp
-        columns <= 3 && cardHeight < 115.dp -> 15.5.sp
-        columns <= 3 -> 16.sp
-        columns == 4 -> 15.sp
-        else -> 14.sp
+        columns <= 3 && cardHeight >= 180.dp -> 19.sp
+        columns <= 3 && cardHeight < 115.dp -> 16.5.sp
+        columns <= 3 -> 17.5.sp
+        columns == 4 -> 16.5.sp
+        else -> 15.5.sp
     }
 
     val cardModifier = Modifier
@@ -139,8 +139,8 @@ fun AppCard(
                 text = item.name,
                 color = Color.Black,
                 baseFontSize = baseFontSize,
-                minFontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
+                minFontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 layoutKey = cardWidth,
                 modifier = Modifier.fillMaxWidth()

@@ -1,8 +1,6 @@
 // molauncher contributors: added or modified for the reading dashboard, 2026-12-03. SPDX-License-Identifier: Apache-2.0
 package com.saranomy.nolauncher
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +40,6 @@ fun WeatherPanel(
     repository: WeatherRepository,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val city = coordinator.city
     val data = coordinator.forecast
     val loading = coordinator.loading
@@ -59,9 +55,9 @@ fun WeatherPanel(
     Column(modifier, verticalArrangement = Arrangement.Center) {
         Text(
             city.name + " ▾",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color(0xFF1A1A1A),
+            fontSize = 18.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Black,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -76,18 +72,18 @@ fun WeatherPanel(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(vertical = 2.dp)
             ) {
-                WeatherIcon(kind, Modifier.size(30.dp))
+                WeatherIcon(kind, Modifier.size(32.dp))
                 Text(
                     "${today.temp.roundToInt()}°C",
-                    fontSize = 25.sp,
+                    fontSize = 27.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
                     maxLines = 1
                 )
                 Text(
                     kind.label,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = Color.Black,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -107,29 +103,17 @@ fun WeatherPanel(
             }
             Text(
                 text = statusLine,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
                 color = Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val sourceUrl = if (today.source == WeatherForecast.SOURCE_WTTR) "https://wttr.in/" else "https://open-meteo.com/"
-            Text(
-                text = if (coordinator.throttledNotice) "剛更新過 · ${today.source}" else today.source,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF1A1A1A),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl))) }
-                }
-            )
         } else {
             Text(
                 text = if (loading) "讀取天氣…" else "天氣暫無資料",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
                 color = Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -141,9 +125,9 @@ fun WeatherPanel(
                     failed -> "更新失敗，點擊重試"
                     else -> "點擊此處查詢天氣"
                 },
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF1A1A1A),
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { coordinator.refreshIfNeeded(force = true) }
@@ -182,11 +166,11 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
                 .verticalScroll(scrollState)
                 .padding(end = 10.dp)
         ) {
-            Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 14.sp)
+            Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth()) {
                 WeatherCity.QUICK.forEach { city ->
                     TextButton(onClick = { onSelect(city) }, modifier = Modifier.weight(1f)) {
-                        Text(city.name, fontSize = 14.sp, color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(city.name, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -216,15 +200,15 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
                         }
                     }
                 }
-            ) { Text(if (searching) "搜尋中…" else "搜尋", fontSize = 14.5.sp, color = Color.Black) }
-            if (message.isNotEmpty()) Text(message, fontSize = 14.sp)
+            ) { Text(if (searching) "搜尋中…" else "搜尋", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+            if (message.isNotEmpty()) Text(message, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
             results.forEach { city ->
                 Column(Modifier.fillMaxWidth().clickable { onSelect(city) }.padding(vertical = 10.dp)) {
-                    Text(city.name, fontSize = 17.sp)
-                    Text(city.region, fontSize = 14.sp, color = Color(0xFF1A1A1A))
+                    Text(city.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(city.region, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
                 }
             }
-            Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo（wttr.in 自動備援）；城市：GeoNames。", fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+            Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo（wttr.in 自動備援）；城市：GeoNames。", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
         }
     }
 }
