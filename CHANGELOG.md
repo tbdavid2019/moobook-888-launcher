@@ -6,8 +6,8 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 ## 2026-12-21
 
 ### Added & Improved
-- **新增 Magisk 系統多字重繁中字型模組（`momobook/modules/momo_fonts/`、`momobook/scripts/install_system_fonts.sh`）**：
-  - 透過 Magisk 掛載 Google `NotoSansTC-VF.ttf`（SIL OFL 1.1）並依實機 `/system/etc/fonts.xml` 注入 `zh-Hant,zh-Bopo` 的 `400/500/600/700/900` 五段真實字重（取代原本僅有單一 `400` 字重的 `NotoSansCJK-Regular.ttc`），讓 `molauncher` 與全機 App 皆可呈現清晰立體的中文字重。
+- **新增 Magisk 系統多字重繁中字型模組（`momobook/modules/momo_fonts/`、`momobook/scripts/install_system_fonts.sh`、`README.md`、`momobook/README.md`）**：
+  - 透過 Magisk 掛載 Google `NotoSansTC-VF.ttf`（SIL OFL 1.1）並依實機 `/system/etc/fonts.xml` 注入 `zh-Hant,zh-Bopo` 的 `400/500/600/700/900` 五段真實字重（取代原本僅有單一 `400` 字重的 `NotoSansCJK-Regular.ttc`），讓 `molauncher` 與全機 App 皆可呈現清晰立體的中文字重，並已納入根目錄 `README.md` 新機自動化第 6／7 步 AI 引導流程與 `momobook/README.md` 腳本說明。
 - **修復 Impeccable 審查發現之主題 1／主題 3 佈局與截斷問題（`DashboardActivity.kt`、`LauncherPrefs.kt`、`RocCalendarHome.kt`）**：
   - 主題 1 `FavoritesDock` 改為只要超過 6 個常用 App 即自動啟用緊湊版（`98.dp`），修復未綁定小工具＋ 7～9 個 App 時底部「編輯（長按圖示亦可）」被垂直裁切的 P0 問題，並於黑白機未設定時預設開啟圖示灰階。
   - 主題 3 `RocCalendarHome` 補齊「全刷」鈕並將頂部統一為 `主題 | 全刷 | 重整 | 全部`、移除「丙午」幹支讓 `農曆十一月十三 · 距行憲紀念日 4天` 完整顯示不截斷、移除右下 `TaiwanCalendar` 來源字，並讓底部 `RocQuickDock` 改用 `AutoFitSingleLineText` 避免 `momoBOOK Reader` 被截斷。
@@ -41,8 +41,8 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 ## 2026-12-20
 
 ### Added & Improved
-- **新增 Magisk 系統多字重繁中字型模組（`momobook/modules/momo_fonts/`、`momobook/scripts/install_system_fonts.sh`）**：
-  - 透過 Magisk 掛載 Google `NotoSansTC-VF.ttf`（SIL OFL 1.1）並依實機 `/system/etc/fonts.xml` 注入 `zh-Hant,zh-Bopo` 的 `400/500/600/700/900` 五段真實字重（取代原本僅有單一 `400` 字重的 `NotoSansCJK-Regular.ttc`），讓 `molauncher` 與全機 App 皆可呈現清晰立體的中文字重。
+- **新增 Magisk 系統多字重繁中字型模組（`momobook/modules/momo_fonts/`、`momobook/scripts/install_system_fonts.sh`、`README.md`、`momobook/README.md`）**：
+  - 透過 Magisk 掛載 Google `NotoSansTC-VF.ttf`（SIL OFL 1.1）並依實機 `/system/etc/fonts.xml` 注入 `zh-Hant,zh-Bopo` 的 `400/500/600/700/900` 五段真實字重（取代原本僅有單一 `400` 字重的 `NotoSansCJK-Regular.ttc`），讓 `molauncher` 與全機 App 皆可呈現清晰立體的中文字重，並已納入根目錄 `README.md` 新機自動化第 6／7 步 AI 引導流程與 `momobook/README.md` 腳本說明。
 - **修復 Impeccable 審查發現之主題 1／主題 3 佈局與截斷問題（`DashboardActivity.kt`、`LauncherPrefs.kt`、`RocCalendarHome.kt`）**：
   - 主題 1 `FavoritesDock` 改為只要超過 6 個常用 App 即自動啟用緊湊版（`98.dp`），修復未綁定小工具＋ 7～9 個 App 時底部「編輯（長按圖示亦可）」被垂直裁切的 P0 問題，並於黑白機未設定時預設開啟圖示灰階。
   - 主題 3 `RocCalendarHome` 補齊「全刷」鈕並將頂部統一為 `主題 | 全刷 | 重整 | 全部`、移除「丙午」幹支讓 `農曆十一月十三 · 距行憲紀念日 4天` 完整顯示不截斷、移除右下 `TaiwanCalendar` 來源字，並讓底部 `RocQuickDock` 改用 `AutoFitSingleLineText` 避免 `momoBOOK Reader` 被截斷。

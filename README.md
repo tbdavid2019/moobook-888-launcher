@@ -62,10 +62,13 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 # 5. （選用）若從 Aurora Store 安裝的 App 出現 Google Play 檢查（PairIP），原地重裝修復
 # ./momobook/scripts/fix_pairip_installer.sh com.onyx.galaxy.global.booxreader
 
-# 6. （選用）App 最佳化：HyRead Cromite WebView 繪本閃退修復、speed 預編譯、翻頁加速、音量鍵翻頁、隱藏 StressTest
-# ./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest
+# 6. （建議）App 最佳化：HyRead Cromite WebView 繪本閃退修復、speed 預編譯、翻頁加速、音量鍵翻頁、隱藏 StressTest
+./momobook/scripts/optimize_reading_apps.sh --with-fast --disable-bloat --with-keys --hide-stresstest
 
-# 7. 整機驗收檢查
+# 7. （建議）部署 momo_fonts 模組：以多字重 Noto Sans TC（400/500/600/700/900）取代原廠單字重 NotoSansCJK-Regular.ttc（會重開機生效）
+./momobook/scripts/install_system_fonts.sh
+
+# 8. 整機驗收檢查
 ./momobook/scripts/verify_device.sh
 ```
 
