@@ -6,7 +6,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 require_adb_device
 detect_panel_type
 
-log_info "執行 momoBOOK 整機驗收檢查（PANEL_TYPE=$PANEL_TYPE）..."
+log_info "執行 momoBOOK 整機驗收檢查（PANEL_TYPE=${PANEL_TYPE}）..."
 adb_s shell "
 echo '--- Slot, Firmware & Panel ---'
 echo slot=\$(getprop ro.boot.slot_suffix)
@@ -36,7 +36,7 @@ DEFAULT_HOME_COUNT="$(printf '%s\n' "$DEFAULT_HOMES" | sed '/^$/d' | wc -l | tr 
 [ "$BUILD_TYPE" = "userdebug" ] || { log_warn "驗收失敗：ro.build.type='$BUILD_TYPE'（預期 userdebug）"; FAILS=$((FAILS + 1)); }
 [ -z "$LAUNCHER_PKG" ] || { log_warn "驗收失敗：ro.launcher.package.name='$LAUNCHER_PKG'（預期已清除）"; FAILS=$((FAILS + 1)); }
 if printf '%s' "$HOME_RES" | grep -q 'ResolverActivity' || [ "$DEFAULT_HOME_COUNT" -gt 1 ]; then
-  log_warn "驗收失敗：預設 HOME 解析衝突（$HOME_RES）或偵測到多個第三方 CATEGORY_DEFAULT 桌面（$DEFAULT_HOME_COUNT 個）！切勿關閉 USB 偵錯："
+  log_warn "驗收失敗：預設 HOME 解析衝突（${HOME_RES}）或偵測到多個第三方 CATEGORY_DEFAULT 桌面（$DEFAULT_HOME_COUNT 個）！切勿關閉 USB 偵錯："
   printf '%s\n' "$DEFAULT_HOMES" >&2
   FAILS=$((FAILS + 1))
 elif [ "$HOME_RES" != "local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity" ]; then

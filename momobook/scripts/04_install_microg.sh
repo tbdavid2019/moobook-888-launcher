@@ -15,7 +15,7 @@ VECTOR_ZIP="$(find "$MICROG_DIR" -maxdepth 1 -name 'Vector-*-Release.zip' | head
 MICROG_ZIP="$MICROG_DIR/microG_Installer_Revived_patched.zip"
 
 for f in "$GMS_APK" "$VENDING_APK" "$FAKEGAPPS_APK" "$VECTOR_ZIP" "$MICROG_ZIP"; do
-  [ -s "$f" ] || die "缺少 microG 套件（$f），請先執行 ./momobook/scripts/00_download_assets.sh --with-microg"
+  [ -s "$f" ] || die "缺少 microG 套件（${f}），請先執行 ./momobook/scripts/00_download_assets.sh --with-microg"
 done
 
 require_adb_device

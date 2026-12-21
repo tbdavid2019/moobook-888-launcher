@@ -26,4 +26,4 @@ done
 pm install-commit \$SID
 '"
 
-log_info "完成！現在可嘗試重新開啟 $PKG。"
+log_info "完成！現在可嘗試重新開啟 ${PKG}。"

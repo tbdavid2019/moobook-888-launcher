@@ -38,7 +38,7 @@ detect_panel() {
     return
   fi
   if [ -t 0 ]; then
-    echo "無法自動分辨黑白版或彩色版（model=$model fota=$fota）" >&2
+    echo "無法自動分辨黑白版或彩色版（model=$model fota=${fota}）" >&2
     printf "請輸入 1=黑白版  2=彩色版: " >&2
     read -r ans
     case "$ans" in
@@ -332,5 +332,5 @@ case "$c" in
   full) cmd_full ;;
   reset) cmd_reset ;;
   ""|help|-h|--help) cmd_help ;;
-  *) die "不認得的指令 $c（執行 help 查看說明）" ;;
+  *) die "不認得的指令 ${c}（執行 help 查看說明）" ;;
 esac

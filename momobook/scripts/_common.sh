@@ -81,7 +81,7 @@ detect_slot() {
   fi
   export SLOT
   export BOOT_PART="boot${SLOT}"
-  log_info "當前開機槽位 SLOT=$SLOT（目標分區 $BOOT_PART）"
+  log_info "當前開機槽位 SLOT=${SLOT}（目標分區 ${BOOT_PART}）"
 }
 
 # Detect Monochrome (EPD108 A03) vs Color (ME0701-C-N A06 / Kaleido 3).
@@ -145,7 +145,7 @@ detect_panel_type() {
     export PANEL_TYPE
     log_info "使用者確認面板類型：PANEL_TYPE=$PANEL_TYPE"
   else
-    die "無法自動區分黑白版或彩色版（model=$model, fota=$fota），請設定 MOMO_PANEL_TYPE=monochrome 或 MOMO_PANEL_TYPE=color 後重試。"
+    die "無法自動區分黑白版或彩色版（model=$model, fota=${fota}），請設定 MOMO_PANEL_TYPE=monochrome 或 MOMO_PANEL_TYPE=color 後重試。"
   fi
 }
 

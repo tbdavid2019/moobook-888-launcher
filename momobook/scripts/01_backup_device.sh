@@ -17,7 +17,7 @@ detect_panel_type
 detect_firmware_guard
 
 SPL_PATCHED="${MOMO_CUSTOM_LOADER:-$DOWNLOADS_DIR/rk356x_spl_loader_patched.bin}"
-[ -s "$SPL_PATCHED" ] || die "找不到 $SPL_PATCHED，請先執行 ./momobook/scripts/00_download_assets.sh"
+[ -s "$SPL_PATCHED" ] || die "找不到 ${SPL_PATCHED}，請先執行 ./momobook/scripts/00_download_assets.sh"
 
 if [ "$PANEL_TYPE" = "color" ] && [ -z "${MOMO_CUSTOM_LOADER:-}" ]; then
   log_warn "彩色版 momoBOOK (A06)：將使用通用 RAM-only SPL Loader（只載入記憶體不寫入 eMMC）；若 Loader 不相容，請改用對應 A06 loader 並設定 MOMO_CUSTOM_LOADER。"
@@ -39,7 +39,7 @@ IN_MASKROM=0
 on_backup_exit() {
   local rc=$?
   if [ "$rc" -ne 0 ] && [ "$IN_MASKROM" -eq 1 ]; then
-    log_warn "備份流程在 Maskrom/Loader 階段中斷（exit=$rc）。"
+    log_warn "備份流程在 Maskrom/Loader 階段中斷（exit=${rc}）。"
     log_warn "嘗試執行 rkdeveloptool reboot 退出；若 USB 無回應，請長按實體電源鍵約 15～20 秒強制重啟。"
     rkdeveloptool reboot >/dev/null 2>&1 || true
   fi
@@ -67,9 +67,9 @@ log_info "讀取分區表與備份關鍵分區..."
       rkdeveloptool read-partition "$part" "${part}.img"
     else
       if [ "$part" = "boot_a" ] || [ "$part" = "boot_b" ]; then
-        die "分區表缺少關鍵分區：$part（請檢查 partitions.txt）"
+        die "分區表缺少關鍵分區：${part}（請檢查 partitions.txt）"
       fi
-      log_warn "分區表未包含可選分區 $part，略過。"
+      log_warn "分區表未包含可選分區 ${part}，略過。"
     fi
   done
 

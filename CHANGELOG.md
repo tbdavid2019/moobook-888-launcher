@@ -5,6 +5,10 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
 
 ## 2026-12-21
 
+### Fixed
+- **修正 macOS Bash 3.2 環境變數緊接全形中文標點導致 `unbound variable` 的問題（`momobook/scripts/_common.sh`、`01_backup_device.sh`、`02_root_and_modules.sh`、`03_install_apps.sh`、`04_install_microg.sh`、`fix_pairip_installer.sh`、`momotune.sh`、`verify_device.sh`）**：
+  - 將全形括號或句號前的變數全面改為 `${VAR}` 大括號形式（例如 `${PANEL_TYPE}`），避免 macOS 預設 `/bin/bash`（3.2）將 UTF-8 全形符號首位元組誤認為變數名稱而觸發 `set -u` 中止。
+
 ### Changed & Docs
 - **專案倉庫更名為 `moobook-888-launcher` 並補上非官方免責聲明（`README.md`、`momobook/README.md`、`AGENTS.md`、`NOTICE`、`docs/EINK_DESIGN.md`、`docs/PUBLICATION.md`、`settings.gradle`、`CHANGELOG.md`）**：
   - 更新 GitHub 倉庫連結與 `rootProject.name` 為 `moobook-888-launcher`（維持 `applicationId` 為 `local.momobook.dashboard`，避免既有安裝無法覆蓋更新或觸發雙 HOME 衝突）。

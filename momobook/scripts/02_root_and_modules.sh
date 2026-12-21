@@ -15,9 +15,9 @@ require_cmd python3
 SPL_PATCHED="${MOMO_CUSTOM_LOADER:-$DOWNLOADS_DIR/rk356x_spl_loader_patched.bin}"
 MAGISK_FILES="$DOWNLOADS_DIR/magisk_files"
 WEBVIEW_APK="$DOWNLOADS_DIR/arm64_SystemWebView.apk"
-[ -s "$SPL_PATCHED" ] || die "找不到 $SPL_PATCHED，請先執行 ./momobook/scripts/00_download_assets.sh"
-[ -x "$MAGISK_FILES/magiskboot" ] || die "找不到解壓後的 $MAGISK_FILES，請先執行 ./momobook/scripts/00_download_assets.sh"
-[ -s "$WEBVIEW_APK" ] || die "找不到 $WEBVIEW_APK，請先執行 ./momobook/scripts/00_download_assets.sh"
+[ -s "$SPL_PATCHED" ] || die "找不到 ${SPL_PATCHED}，請先執行 ./momobook/scripts/00_download_assets.sh"
+[ -x "$MAGISK_FILES/magiskboot" ] || die "找不到解壓後的 ${MAGISK_FILES}，請先執行 ./momobook/scripts/00_download_assets.sh"
+[ -s "$WEBVIEW_APK" ] || die "找不到 ${WEBVIEW_APK}，請先執行 ./momobook/scripts/00_download_assets.sh"
 
 require_adb_device
 detect_slot
@@ -55,7 +55,7 @@ if [ "${MOMO_FORCE_BACKUP_MISMATCH:-0}" != "1" ]; then
     BAK_FOTA="$(tr -d '\r\n' < "$BACKUP_DIR/fota_version.txt")"
     [ "$BAK_FOTA" = "$CURRENT_FOTA" ] || die "備份韌體版本 ($BAK_FOTA) 與目前裝置 ($CURRENT_FOTA) 不符！禁止跨韌體版本刷寫 boot。"
   else
-    log_warn "舊版備份缺少 fota_version.txt，略過韌體比對（目前裝置韌體：$CURRENT_FOTA）。"
+    log_warn "舊版備份缺少 fota_version.txt，略過韌體比對（目前裝置韌體：${CURRENT_FOTA}）。"
   fi
   if [ -f "$BACKUP_DIR/slot_suffix.txt" ]; then
     BAK_SLOT="$(tr -d '\r\n' < "$BACKUP_DIR/slot_suffix.txt")"
@@ -127,9 +127,9 @@ rkdeveloptool read-partition "$BOOT_PART" "$VERIFY_BOOT"
 ACTUAL_SHA="$(shasum -a 256 "$VERIFY_BOOT" | awk '{print $1}')"
 
 if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
-  die "寫回驗證失敗！EXPECTED=$EXPECTED_SHA ACTUAL=$ACTUAL_SHA（請勿重開機，先重新 write-partition）。"
+  die "寫回驗證失敗！EXPECTED=$EXPECTED_SHA ACTUAL=${ACTUAL_SHA}（請勿重開機，先重新 write-partition）。"
 fi
-log_info "SHA-256 驗證一致：$ACTUAL_SHA，重開機中..."
+log_info "SHA-256 驗證一致：${ACTUAL_SHA}，重開機中..."
 rkdeveloptool reboot
 
 log_info "等待裝置開機完成..."
