@@ -1,10 +1,18 @@
 # momoBOOK × Home Assistant 範例設定（請依實際實體 ID 調整，切勿將真實 Token 寫入任何公開文件）
+# ha-report.sh 會回報以下實體：
+#   sensor.momobook_battery        電量 %（屬性 charging、temperature_c、voltage_mv、days_left）
+#   binary_sensor.momobook_screen  螢幕開／關
+#   sensor.momobook_app            目前前景 App（屬性 package）
+#   sensor.momobook_wifi           Wi-Fi 訊號 (dBm)
+#   sensor.momobook_reading_today  今日閱讀分鐘（屬性 week_min、prev_week_min、month_min、streak_days）
 
+# ── 1. 給閱讀器留言（小工具與待機圖會顯示紅色橫幅留言）────────────
 input_text:
   momobook_message:
     name: momoBOOK 留言
     max: 40
 
+# ── 2. 自動化 ─────────────────────────────────────────────
 automation:
   - alias: momoBOOK 電量低推播
     triggers:
@@ -20,6 +28,34 @@ automation:
           title: momoBOOK
           message: "電量剩 {{ states('sensor.momobook_battery') }}%，記得充電"
 
+  # 晚上 9 點還沒讀滿 30 分鐘，在閱讀器上留言提醒（隔天早上 6 點自動清除）
+  - alias: momoBOOK 閱讀提醒
+    triggers:
+      - trigger: time
+        at: "21:00:00"
+    conditions:
+      - condition: numeric_state
+        entity_id: sensor.momobook_reading_today
+        below: 30
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.momobook_message
+        data:
+          value: "今天讀了 {{ states('sensor.momobook_reading_today') }} 分，再讀一下吧"
+
+  - alias: momoBOOK 清除留言
+    triggers:
+      - trigger: time
+        at: "06:00:00"
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.momobook_message
+        data:
+          value: ""
+
+  # 每週閱讀報告：週日 21:00 推播本週分鐘數、與上週比較、連續天數
   - alias: momoBOOK 每週閱讀報告
     triggers:
       - trigger: time
@@ -34,5 +70,34 @@ automation:
           message: >-
             {% set s = 'sensor.momobook_reading_today' %}
             {% set w = state_attr(s,'week_min')|int(0) %}{% set p = state_attr(s,'prev_week_min')|int(0) %}
-            本週讀了 {{ w }} 分鐘，{% if p > 0 %}{% if w >= p %}比上週多 {{ w-p }} 分鐘{% else %}比上週少 {{ p-w }} 分鐘{% endif %}{% else %}上週無紀錄{% endif %}。
-            近 30 天 {{ state_attr(s,'month_min')|int(0) }} 分鐘，連續 {{ state_attr(s,'streak_days')|int(0) }} 天。
+            本週讀了 {{ w }} 分鐘（約 {{ (w/60)|round(1) }} 小時），
+            {% if p > 0 %}{% if w >= p %}比上週多 {{ w-p }} 分鐘 👍{% else %}比上週少 {{ p-w }} 分鐘{% endif %}{% else %}上週無紀錄{% endif %}。
+            近 30 天 {{ state_attr(s,'month_min')|int(0) }} 分鐘，目前連續 {{ state_attr(s,'streak_days')|int(0) }} 天。
+
+# ── 3. HA 儀表板 Entities 卡片（編輯儀表板 → 新增手動卡片貼入）──────
+# type: entities
+# title: momoBOOK
+# entities:
+#   - entity: sensor.momobook_reading_today
+#     name: 今日閱讀
+#   - type: attribute
+#     entity: sensor.momobook_reading_today
+#     attribute: week_min
+#     name: 本週
+#     suffix: 分
+#   - type: attribute
+#     entity: sensor.momobook_reading_today
+#     attribute: streak_days
+#     name: 連續天數
+#     suffix: 天
+#   - entity: sensor.momobook_battery
+#     name: 電量
+#   - type: attribute
+#     entity: sensor.momobook_battery
+#     attribute: days_left
+#     name: 預估可用
+#     suffix: 天
+#   - entity: sensor.momobook_app
+#     name: 正在用
+#   - entity: input_text.momobook_message
+#     name: 留言給閱讀器

@@ -136,6 +136,47 @@ fun resolveAppFontFamily(context: Context, choice: AppFontChoice): FontFamily {
     return resolved
 }
 
+/**
+ * Resolves a native Android [NativeTypeface] pairing JetBrains Mono for Latin/digits with the
+ * user's chosen CJK font (or system sans-serif), for Canvas renderers like [ReadingStandbyRenderer].
+ */
+fun resolveNativeAppTypeface(context: Context, choice: AppFontChoice, bold: Boolean): NativeTypeface {
+    val weight = if (bold) NativeFontStyle.FONT_WEIGHT_BOLD else NativeFontStyle.FONT_WEIGHT_NORMAL
+    val monoResId = if (bold) R.font.jetbrains_mono_bold else R.font.jetbrains_mono_regular
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
+            val res = context.resources
+            val monoFamily = NativeFontFamily.Builder(
+                NativeFont.Builder(res, monoResId)
+                    .setWeight(weight)
+                    .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                    .build()
+            ).build()
+            val builder = NativeTypeface.CustomFallbackBuilder(monoFamily)
+            val cjkResId = when (choice) {
+                AppFontChoice.HUNINN -> R.font.huninn
+                AppFontChoice.IANSUI -> R.font.iansui
+                AppFontChoice.SYSTEM -> 0
+            }
+            if (cjkResId != 0) {
+                val cjkFamily = NativeFontFamily.Builder(
+                    NativeFont.Builder(res, cjkResId)
+                        .setWeight(NativeFontStyle.FONT_WEIGHT_NORMAL)
+                        .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                        .build()
+                ).build()
+                builder.addCustomFallback(cjkFamily)
+            }
+            val built = builder
+                .setStyle(NativeFontStyle(weight, NativeFontStyle.FONT_SLANT_UPRIGHT))
+                .setSystemFallback("sans-serif")
+                .build()
+            return if (bold) NativeTypeface.create(built, NativeTypeface.BOLD) else built
+        }
+    }
+    return NativeTypeface.create(NativeTypeface.DEFAULT, if (bold) NativeTypeface.BOLD else NativeTypeface.NORMAL)
+}
+
 private fun typographyWithFont(family: FontFamily): Typography {
     val base = Typography()
     return Typography(

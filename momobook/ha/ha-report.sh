@@ -193,7 +193,7 @@ card() {
   else
     set -- "$@" --es next ""
   fi
-  am broadcast -n "$PKG/.HaCardWidget" -a "$PKG.HA_CARD" "$@" >/dev/null 2>&1
+  am broadcast -n "$PKG/com.saranomy.nolauncher.HaCardWidget" -a "$PKG.HA_CARD" "$@" >/dev/null 2>&1
   [ -f "$D/dash" ] && standby
 }
 
@@ -215,7 +215,7 @@ label() {
   esac
 }
 
-[ -f "$D/dash" ] && am broadcast -n "$PKG/.DashAlarmReceiver" -a "$PKG.DASH_ALARM" --ei minutes "$(cat "$D/dash")" >/dev/null 2>&1
+[ -f "$D/dash" ] && am broadcast -n "$PKG/com.saranomy.nolauncher.DashAlarmReceiver" -a "$PKG.DASH_ALARM" --ei minutes "$(cat "$D/dash")" >/dev/null 2>&1
 TICK="/data/data/$PKG/files/alarm_tick"
 last=0; lasttick=$(cat "$TICK" 2>/dev/null)
 

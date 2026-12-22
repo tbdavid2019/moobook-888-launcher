@@ -3,10 +3,12 @@ package com.saranomy.nolauncher
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,7 +43,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -538,10 +546,16 @@ fun WirelessAndHaToolsDialog(
     val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var transferRunning by remember { mutableStateOf(WirelessTransferService.running) }
+    var showStandbyPreview by remember { mutableStateOf(false) }
+    var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     val haPrefs = remember { context.getSharedPreferences("hacard", Context.MODE_PRIVATE) }
 
     LaunchedEffect(Unit) {
-        val synced = withContext(Dispatchers.IO) { RootTweaks.probeDeviceState(context) }
+        val synced = withContext(Dispatchers.IO) {
+            val probed = RootTweaks.probeDeviceState(context)
+            val stats = LocalReadingStats.syncToHaPrefs(context)
+            probed || stats != null
+        }
         if (synced) tick++
     }
 
@@ -552,8 +566,51 @@ fun WirelessAndHaToolsDialog(
         }
     }
 
+    if (showStandbyPreview) {
+        EInkDialogFrame(
+            onDismissRequest = { showStandbyPreview = false },
+            title = {
+                Column {
+                    Text("動態待機畫面預覽", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("1264×1680（${panelType?.label ?: "自動"}）", fontSize = 14.sp, color = Color(0xFF1A1A1A))
+                }
+            },
+            actions = {
+                TextButton(onClick = { showStandbyPreview = false }) {
+                    Text("返回", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                }
+            }
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.78f)
+                        .aspectRatio(1264f / 1680f)
+                        .border(2.dp, Color.Black, RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = previewBitmap
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "動態待機畫面預覽",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("產生預覽中…", fontSize = 15.sp, color = Color(0xFF1A1A1A))
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val scroll = rememberScrollState()
     val dashMode = remember(tick) { RootTweaks.getDashMode(context) }
+    val dashAlways = remember(tick) { RootTweaks.isDashAlwaysOn(context) }
+    val hasUsageAccess = remember(tick) { LocalReadingStats.hasUsageAccess(context) }
     val style = remember(tick) { haPrefs.getString("style", "").orEmpty() }
     val goal = remember(tick) { haPrefs.getInt("goal", 30) }
     val r30 = remember(tick) { haPrefs.getString("r30", "").orEmpty() }
@@ -639,26 +696,44 @@ fun WirelessAndHaToolsDialog(
             HorizontalDivider(color = Color(0xFFCCCCCC))
 
             // 2. Dynamic Standby Dashboard / Cover Mode
-            SectionTitle("動態待機畫面（需 Root）")
+            SectionTitle("動態待機畫面（需 Root，免 HA 也可用）")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChipButton("關（圖庫模式）", dashMode < 0, Modifier.weight(1f)) {
+                ChipButton("關（圖庫）", dashMode < 0, Modifier.weight(1f)) {
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, -1, panelType) }
                         onMessage(if (ok) "已切回靜態待機圖庫" else "切換失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
                         tick++
                     }
                 }
-                ChipButton("開（使用中更新）", dashMode == 0, Modifier.weight(1f)) {
+                ChipButton("使用中更新", dashMode == 0, Modifier.weight(1f)) {
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, 0, panelType) }
-                        onMessage(if (ok) "已開啟並寫入動態待機畫面" else "開啟失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
+                        onMessage(if (ok) "已開啟動態待機（回桌面時自動更新）" else "開啟失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
                         tick++
                     }
                 }
-                ChipButton("立架 30 分", dashMode > 0, Modifier.weight(1f)) {
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(15 to "立架 15 分", 30 to "立架 30 分", 60 to "立架 60 分").forEach { (mins, label) ->
+                    ChipButton(label, dashMode == mins, Modifier.weight(1f)) {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, mins, panelType) }
+                            onMessage(if (ok) "已開啟立架定時更新（每 $mins 分重畫）" else "開啟失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
+                            tick++
+                        }
+                    }
+                }
+            }
+            if (dashMode > 0) {
+                RootToggleRow(
+                    title = "未插電也依立架排程重畫（dash_always）",
+                    subtitle = "預設僅充電時定時喚醒重刷以省電；開啟後使用電池也會每 $dashMode 分鐘重畫待機圖",
+                    checked = dashAlways,
+                    enabled = true
+                ) { target ->
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashMode(context, 30, panelType) }
-                        onMessage(if (ok) "已開啟立架定時更新（充電時每 30 分重畫）" else "開啟失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
+                        withContext(Dispatchers.IO) { RootTweaks.setDashAlways(context, target) }
+                        onMessage(if (target) "已開啟未插電定時重畫" else "已改回僅充電時立架重畫")
                         tick++
                     }
                 }
@@ -668,6 +743,7 @@ fun WirelessAndHaToolsDialog(
                     haPrefs.edit().putString("style", "").commit()
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
+                            LocalReadingStats.syncToHaPrefs(context)
                             RootTweaks.applyRenderedStandbyToSystem(context, panelType)
                         }
                         onMessage(if (ok) "已更新動態待機儀表板" else "更新失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}")
@@ -678,7 +754,8 @@ fun WirelessAndHaToolsDialog(
                     haPrefs.edit().putString("style", "cover").commit()
                     scope.launch {
                         val (hasCover, ok) = withContext(Dispatchers.IO) {
-                            val coverOk = RootTweaks.syncHyreadCoverIfPresent(context)
+                            LocalReadingStats.syncToHaPrefs(context)
+                            val coverOk = RootTweaks.syncLatestBookCover(context)
                             val applied = RootTweaks.applyRenderedStandbyToSystem(context, panelType)
                             coverOk to applied
                         }
@@ -693,19 +770,68 @@ fun WirelessAndHaToolsDialog(
                     tick++
                 }
             }
+            ChipButton("立即重畫並預覽動態待機圖", false, Modifier.fillMaxWidth()) {
+                scope.launch {
+                    val bmp = withContext(Dispatchers.IO) {
+                        LocalReadingStats.syncToHaPrefs(context)
+                        if (style == "cover") RootTweaks.syncLatestBookCover(context)
+                        if (dashMode >= 0) RootTweaks.updateNextRefreshLabel(context, dashMode)
+                        val file = runCatching { ReadingStandbyRenderer.render(context, panelType) }.getOrNull()
+                        if (dashMode >= 0) {
+                            RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                        }
+                        file?.takeIf { it.isFile }?.let {
+                            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                            BitmapFactory.decodeFile(it.absolutePath, opts)?.asImageBitmap()
+                        }
+                    }
+                    previewBitmap = bmp
+                    if (bmp != null) {
+                        showStandbyPreview = true
+                    } else {
+                        onMessage("無法產生待機預覽圖")
+                    }
+                    tick++
+                }
+            }
 
             HorizontalDivider(color = Color(0xFFCCCCCC))
 
             // 3. Reading Goal & 30-day Reading Log
             SectionTitle("每日閱讀目標與近 30 天紀錄")
+            if (!hasUsageAccess) {
+                ChipButton("授權本機閱讀統計（免 HA 即可畫 7 日長條圖）", false, Modifier.fillMaxWidth()) {
+                    scope.launch {
+                        val granted = withContext(Dispatchers.IO) {
+                            val ok = LocalReadingStats.grantUsageAccessViaRoot(context)
+                            if (ok) LocalReadingStats.syncToHaPrefs(context)
+                            ok
+                        }
+                        if (granted) {
+                            onMessage("已授權並同步近 30 天本機閱讀紀錄！")
+                            tick++
+                        } else {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            }.onFailure {
+                                onMessage("請執行：adb shell appops set ${context.packageName} GET_USAGE_STATS allow")
+                            }
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0 to "不設", 15 to "15 分", 30 to "30 分", 60 to "60 分").forEach { (gv, label) ->
                     ChipButton(label, goal == gv, Modifier.weight(1f)) {
                         haPrefs.edit().putInt("goal", gv).commit()
-                        context.sendBroadcast(
-                            Intent(context, HaCardWidget::class.java)
-                                .setAction(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                        )
+                        HaCardWidget.notifyAllWidgets(context)
+                        if (dashMode >= 0) {
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                                }
+                            }
+                        }
                         tick++
                     }
                 }
@@ -734,7 +860,7 @@ fun WirelessAndHaToolsDialog(
 @Composable
 private fun ReadingLogSummary(r30: String) {
     if (r30.isEmpty()) {
-        Text("尚無統計紀錄（搭配 momobook/ha/ha-report.sh 於閱讀 App 在前景時累計）。", fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+        Text("尚無統計紀錄（授權本機閱讀統計或搭配 momobook/ha/ha-report.sh 即可自動累計）。", fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
         return
     }
     val mins = r30.split(",").map { it.trim().toIntOrNull() ?: 0 }

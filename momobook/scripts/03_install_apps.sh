@@ -73,6 +73,7 @@ cmd package set-home-activity local.momobook.dashboard/com.saranomy.nolauncher.D
 appwidget grantbind --package local.momobook.dashboard --user 0
 pm grant local.momobook.dashboard android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
 appops set local.momobook.dashboard MANAGE_EXTERNAL_STORAGE allow 2>/dev/null || true
+appops set local.momobook.dashboard GET_USAGE_STATS allow 2>/dev/null || true
 DASH_UID=\$(stat -c %u /data/data/local.momobook.dashboard 2>/dev/null || true)
 if [ -n \"\$DASH_UID\" ] && [ -x /debug_ramdisk/magisk ]; then
   /debug_ramdisk/magisk --sqlite \"INSERT OR REPLACE INTO policies (uid,policy,until,logging,notification) VALUES(\$DASH_UID,2,0,1,0)\" 2>/dev/null || true

@@ -12,6 +12,21 @@
 
 ---
 
+## 🔥 社群熱議與實機見證（Threads 近 6 萬瀏覽！）
+
+本專案 **`moobook-888-launcher`**（原 `molauncher`）在 Threads 引發熱烈迴響，讓許多讀者手上的 momoBOOK 搖身一變成為開放式閱讀神機，**原始分享貼文已突破 5.9 萬（近 6 萬）次瀏覽、超過 300 次分享與收藏**！
+
+- 📢 **原始分享貼文（近 6 萬次瀏覽）**：[david888.chiang — momobook 現在是一代神機](https://www.threads.com/@david888.chiang/post/Dg3S2ZuE9--)
+- 💬 **社群真實使用者改機見證**：
+  - [使用者見證 #1（Threads）](https://www.threads.com/share/EU27pzdrZ)
+  - [使用者見證 #2（Threads）](https://www.threads.com/share/FQ87CZJtP)
+  - [使用者見證 #3（Threads）](https://www.threads.com/share/EOcQi_US-)
+  - [使用者見證 #4（Threads）](https://www.threads.com/share/NtqIdwmFd)
+
+如果你也照著本倉庫成功讓 momoBOOK 進化，歡迎給專案一顆 ⭐ Star 並在社群分享你的實機桌面！
+
+---
+
 ## 🤖 給 AI / LLM 代理的安裝引導指引（For AI / LLM Agents）
 
 如果你是讀取本 GitHub Repository 並協助人類使用者改裝 **momoBOOK** 或安裝 **moobook-888-launcher** 的 AI / LLM 代理，**請先完整閱讀 [momobook/README.md](momobook/README.md)**，並嚴格遵守以下執行順序：
@@ -139,6 +154,7 @@ moobook-888-launcher/
 │   │   ├── fix_pairip_installer.sh        # （選用）修正 Aurora Store App 的 Google PairIP 安裝來源檢查
 │   │   ├── momotune.sh                    # 黑白／彩色通用 ADB 電子紙調校腳本（刷新/DPI/全刷/對比/加速/預載精簡）
 │   │   ├── optimize_reading_apps.sh       # 閱讀 App 預編譯、HyRead 閃退修復、翻頁加速與音量鍵翻頁一鍵套用
+│   │   ├── setup_ha_bridge.sh             # （選用）一鍵編譯 hapost.dex、擷取 TLS 指紋並部署 Home Assistant 回報服務
 │   │   ├── install_system_fonts.sh        # （建議）部署 momo_fonts 模組取代單字重 NotoSansCJK-Regular.ttc
 │   │   ├── verify_device.sh               # 整機驗收檢查
 │   │   ├── patch_rk356x_spl_loader.py     # 解除 RK356x SPL Loader 32MB 0xCC 讀取遮蔽（RAM-only）
@@ -175,9 +191,10 @@ moobook-888-launcher/
   - 自動偵測 **黑白版（EPD108 A03）** vs **彩色版（ME0701-C-N A06 / Kaleido 3）**；若偵測結果不明確，將跳出確認視窗請使用者選擇黑白或彩色，並可在設定中隨時手動覆寫切換。
   - **黑白版**維持 16 階灰階待機圖與高對比純黑白顯示；**彩色版**待機圖庫與書封自動套用 **Kaleido 3 R3 配方**（對比 `1.20`、亮度 `0.985`、亮度層銳化 `1.8x`），並開啟彩色參數（飽和度/亮度/深度）與 RKCFA 彩色對比（`64/80/96`）調校。
   - 頂部列新增「**全刷**」按鈕（呼叫 `IEinkManager` 全螢幕清除殘影），設定頁提供免 Root 單一 App 刷新模式／DPI／全刷間隔設定（含出廠預設值備份與還原）、自動調光＋色溫開關，以及 Root 翻頁加速（CPU `1104MHz` / GPU `600MHz`）、HyRead Cromite WebView 閃退修復、實體音量鍵翻頁與實驗性關螢幕手勢開關。
-- **無線傳書、閱讀統計與 Home Assistant 整合**：
-  - 內建區網 Wi-Fi 無線傳書（PIN 碼保護、30 分鐘閒置關閉）與純文字自動封裝 `zh-TW` EPUB 2，免接線直傳 `/sdcard/Books`。
-  - 新增「**HA 狀態卡**」桌面小工具與動態待機渲染器（儀表板樣式與 HyRead/momoBOOK 正在閱讀書封樣式），搭配 `momobook/ha/` 回報腳本可記錄近 30 天閱讀時間與設定每日目標。
+- **無線傳書、免 HA 本機閱讀統計與 Home Assistant 整合**：
+  - 內建區網 Wi-Fi 無線傳書（PIN 碼保護＋防暴力鎖定、30 分鐘閒置關閉）與純文字自動封裝 `zh-TW` EPUB 2，免接線直傳 `/sdcard/Books`。
+  - **免架 HA 也能用的本機閱讀統計與動態待機**：內建透過 `UsageStatsManager` 自動統計 HyRead／KOReader／讀墨／台灣雲端書庫／iLib／Readest／Kindle／momoBOOK 近 30 天閱讀時間、每日目標與連續天數；開啟動態待機即可在關螢幕時呈現日期、農曆、假日倒數、即時天氣與 7 日閱讀長條圖（支援套用桌面自選字體、即時預覽、立架 15/30/60 分定時喚醒重刷、`dash_always` 與 HyRead／momoBOOK 正在閱讀書封模式）。
+  - 搭配 [`setup_ha_bridge.sh`](momobook/scripts/setup_ha_bridge.sh) 與 [`momobook/ha/`](momobook/ha/README.md) 可進一步疊加「**HA 狀態卡**」桌面小工具、感測器紅框超標警示、HA 留言橫幅與電量剩餘天數估算。
 - **低耗電與穩定性設計**：
   - 無背景常駐輪詢服務（僅無線傳書開啟期間啟動區網前景服務並於 30 分鐘後自動停止），時鐘、氣象與狀態僅於前景可見時更新；HTTP 請求皆設有 12 秒總逾時與 1 MiB 回應上限。
 
@@ -194,9 +211,10 @@ moobook-888-launcher/
 
   adb install -r app/build/outputs/apk/debug/app-debug.apk
   adb shell appwidget grantbind --package local.momobook.dashboard --user 0
-  # 選用：開通全域刷新／自動調光與無線傳書直存 /sdcard/Books 權限
+  # 選用：開通全域刷新／自動調光、無線傳書直存 /sdcard/Books 與免 HA 本機閱讀統計權限
   adb shell pm grant local.momobook.dashboard android.permission.WRITE_SECURE_SETTINGS
   adb shell appops set local.momobook.dashboard MANAGE_EXTERNAL_STORAGE allow
+  adb shell appops set local.momobook.dashboard GET_USAGE_STATS allow
   ```
 - **完整 momoBOOK 改機流程**（尚未解鎖、未 Root 的全新／原廠機）：請從 **[momobook/README.md](momobook/README.md)** 開始。
 

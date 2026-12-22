@@ -228,7 +228,7 @@ echo 1104000 > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq
 echo 600000000 > /sys/class/devfreq/fde60000.gpu/min_freq
 EOS
       chmod 755 $FAST
-      sh $FAST || die "寫入 CPU/GPU 最低頻率失敗"
+      echo 1104000 > $CPU/scaling_min_freq && echo 600000000 > $GPU/min_freq || die "寫入 CPU/GPU 最低頻率失敗"
       echo "已開啟翻頁加速（CPU >= 1104 MHz / GPU >= 600 MHz）" ;;
     off)
       rm -f $FAST

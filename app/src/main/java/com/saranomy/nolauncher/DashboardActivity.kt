@@ -279,6 +279,32 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
+    private var lastStandbySyncMs = 0L
+    private var standbySyncJob: Job? = null
+
+    private fun syncReadingAndStandbyInBackground() {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastStandbySyncMs < 120_000L) return
+        lastStandbySyncMs = nowMs
+        val appCtx = applicationContext
+        val activePanel = resolvedPanel
+        standbySyncJob?.cancel()
+        standbySyncJob = scope.launch(Dispatchers.IO) {
+            if (LocalReadingStats.hasUsageAccess(appCtx)) {
+                LocalReadingStats.syncToHaPrefs(appCtx)
+            }
+            val dashMode = RootTweaks.getDashMode(appCtx)
+            if (dashMode >= 0) {
+                RootTweaks.updateNextRefreshLabel(appCtx, dashMode)
+                val style = appCtx.getSharedPreferences("hacard", MODE_PRIVATE).getString("style", "").orEmpty()
+                if (style == "cover") {
+                    RootTweaks.syncLatestBookCover(appCtx)
+                }
+                RootTweaks.applyRenderedStandbyToSystem(appCtx, activePanel)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         now = ZonedDateTime.now()
@@ -299,6 +325,7 @@ class DashboardActivity : ComponentActivity() {
         }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
         refreshAppsInventory()
+        syncReadingAndStandbyInBackground()
     }
 
     private fun refreshAppsInventory() {

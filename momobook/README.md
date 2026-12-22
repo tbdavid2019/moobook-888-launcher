@@ -275,6 +275,7 @@ cmd package set-home-activity local.momobook.dashboard/com.saranomy.nolauncher.D
 appwidget grantbind --package local.momobook.dashboard --user 0
 pm grant local.momobook.dashboard android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
 appops set local.momobook.dashboard MANAGE_EXTERNAL_STORAGE allow 2>/dev/null || true
+appops set local.momobook.dashboard GET_USAGE_STATS allow 2>/dev/null || true
 pm disable-user --user 0 com.abupdate.fota_demo_iot
 pm disable-user --user 0 android.rockchip.update.service 2>/dev/null || true
 am force-stop com.abupdate.fota_demo_iot

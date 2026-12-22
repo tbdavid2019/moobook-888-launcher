@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -73,5 +74,33 @@ class EinkTuningAndEpubTest {
         val alert = ReadingStandbyRenderer.alertText("畜舍", "溫度 24°C　　!CO₂ 2800 ppm|風扇 運轉　　!VPN 斷線")
         assertEquals("畜舍：CO₂ 2800 ppm、VPN 斷線", alert)
         assertEquals("", ReadingStandbyRenderer.alertText("畜舍", "溫度 24°C　　濕度 60%"))
+    }
+
+    @Test fun readingStatsRulesBuildMergeAndStreak() {
+        val today = LocalDate.of(2026, 12, 22)
+        val local = mapOf(
+            today to 109L * 60_000L,
+            today.minusDays(1) to 25L * 60_000L,
+            today.minusDays(2) to 10L * 60_000L
+        )
+        // External HA history has 40 min on today-1 (higher than local 25) and 15 min on today-3
+        val extList = MutableList(30) { 0 }
+        extList[28] = 40
+        extList[26] = 15
+        val snap = ReadingStatsRules.buildSnapshot(local, today, extList.joinToString(","))
+
+        assertEquals(109, snap.todayMin)
+        assertEquals(109 + 40 + 10 + 15, snap.weekMin)
+        assertEquals(4, snap.streak)
+        assertEquals("0,0,0,15,10,40,109", snap.r7)
+        assertEquals(30, snap.r30.split(",").size)
+    }
+
+    @Test fun readingStatsStreakPreservesYesterdayWhenTodayPending() {
+        val days = listOf(0, 0, 10, 20, 15, 0) // today = 0, yesterday..3 days ago >= 5
+        assertEquals(3, ReadingStatsRules.computeStreak(days))
+
+        val broken = listOf(10, 20, 0, 0) // yesterday = 0 breaks streak
+        assertEquals(0, ReadingStatsRules.computeStreak(broken))
     }
 }

@@ -34,6 +34,8 @@ object ReadingStandbyRenderer {
     private val WEEK = arrayOf("日", "一", "二", "三", "四", "五", "六")
     private val NUM = arrayOf("", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二")
 
+    fun previewFile(context: Context): File = File(context.filesDir, "standby_dash.png")
+
     fun render(context: Context, panelType: PanelType?): File {
         val isColor = panelType == PanelType.COLOR
         val accent = if (isColor) Color.rgb(200, 40, 40) else Color.BLACK
@@ -42,9 +44,13 @@ object ReadingStandbyRenderer {
         val cv = Canvas(bmp)
         cv.drawColor(Color.WHITE)
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = Color.BLACK
-        val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val fontChoice = runCatching { HomeThemePrefs(context).fontChoice }.getOrDefault(AppFontChoice.SYSTEM)
+        val regular = resolveNativeAppTypeface(context, fontChoice, bold = false)
+        val bold = resolveNativeAppTypeface(context, fontChoice, bold = true)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            typeface = regular
+        }
         val x = 80f
         val now = Calendar.getInstance()
 
@@ -60,7 +66,7 @@ object ReadingStandbyRenderer {
                 EinkImageProcessor.toGrayscaleBitmap(coverBitmap)
             }
             if (processedCover !== coverBitmap) coverBitmap.recycle()
-            drawCoverPage(cv, paint, bold, p, now, processedCover, accent, isColor)
+            drawCoverPage(context, cv, paint, regular, bold, p, now, processedCover, accent, isColor)
             processedCover.recycle()
             if (alert.isNotEmpty()) drawAlarmBanner(cv, paint, bold, alert, accent)
             return saveBitmap(context, bmp)
@@ -73,7 +79,7 @@ object ReadingStandbyRenderer {
         paint.textSize = 90f
         val weekStr = "週${WEEK[now.get(Calendar.DAY_OF_WEEK) - 1]}"
         cv.drawText(weekStr, W - x - paint.measureText(weekStr), 230f, paint)
-        paint.typeface = Typeface.DEFAULT
+        paint.typeface = regular
         paint.textSize = 52f
         cv.drawText("農曆${formatLunar(now)}", x, 320f, paint)
         val hol = p.getString("holiday", "").orEmpty().ifEmpty { fallbackHoliday(context) }
@@ -124,7 +130,7 @@ object ReadingStandbyRenderer {
             cv.drawText(title, x + 40f, y, paint)
             val time = p.getString("time", "").orEmpty()
             if (time.isNotEmpty()) {
-                paint.typeface = Typeface.DEFAULT
+                paint.typeface = regular
                 paint.textSize = 44f
                 val s = "資料 $time"
                 cv.drawText(s, W - x - paint.measureText(s), y, paint)
@@ -143,23 +149,29 @@ object ReadingStandbyRenderer {
             var ry = top + 40f + 70f
             for (line in lines) {
                 val cols = line.split("　　", limit = 2)
-                drawCell(cv, paint, bold, cols[0].trim(), x + 50f, ry, accent, isColor)
+                drawCell(cv, paint, regular, bold, cols[0].trim(), x + 50f, ry, accent, isColor)
                 if (cols.size > 1) {
-                    drawCell(cv, paint, bold, cols[1].trim(), W / 2f + 20f, ry, accent, isColor)
+                    drawCell(cv, paint, regular, bold, cols[1].trim(), W / 2f + 20f, ry, accent, isColor)
                 }
                 ry += rowH
             }
             y = bottom
         }
 
-        // Reading bar chart
+        // Reading bar chart (expands nicely when no HA status card is active)
         val r7 = p.getString("r7", "").orEmpty()
         if (r7.isNotEmpty()) {
-            drawReadingChart(cv, paint, bold, r7, p.getInt("streak", 0), p.getInt("goal", 30), y + 105f, if (shift > 0f) 110f else 140f, accent, isColor)
+            val chartTop = if (title.isEmpty()) y + 60f else y + 105f
+            val chartH = when {
+                title.isEmpty() -> if (shift > 0f) 240f else 300f
+                shift > 0f -> 110f
+                else -> 140f
+            }
+            drawReadingChart(cv, paint, regular, bold, r7, p.getInt("streak", 0), p.getInt("goal", 30), chartTop, chartH, accent, isColor)
         }
 
         // Footer
-        paint.typeface = Typeface.DEFAULT
+        paint.typeface = regular
         paint.textSize = 44f
         paint.color = Color.BLACK
         var upd = String.format(Locale.ROOT, "待機畫面 %02d:%02d 更新", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
@@ -211,8 +223,10 @@ object ReadingStandbyRenderer {
     }
 
     private fun drawCoverPage(
+        context: Context,
         cv: Canvas,
         paint: Paint,
+        regular: Typeface,
         bold: Typeface,
         p: SharedPreferences,
         now: Calendar,
@@ -247,13 +261,13 @@ object ReadingStandbyRenderer {
             cv.drawText(rd, W - x - paint.measureText(rd), barTop + 100f, paint)
         }
 
-        paint.typeface = Typeface.DEFAULT
+        paint.typeface = regular
         paint.textSize = 42f
         paint.color = Color.BLACK
         var msg = p.getString("message", "").orEmpty()
-        val bat = p.getString("battery", "").orEmpty()
-        if (p.getInt("cap", 100) < 20 && bat.contains("未充電")) {
-            msg = "電量 ${p.getInt("cap", 100)}%，請充電"
+        val (bat, batCap, batCharging) = resolveBattery(context, p)
+        if (batCap < 20 && !batCharging) {
+            msg = "電量 $batCap%，請充電"
         }
         val lunarText = formatLunar(now)
         val left = if (msg.isNotEmpty()) msg else if (lunarText.isNotEmpty()) "農曆$lunarText" else ""
@@ -263,7 +277,7 @@ object ReadingStandbyRenderer {
         }
         cv.drawText(left, x, barTop + 190f, paint)
         paint.color = Color.BLACK
-        paint.typeface = Typeface.DEFAULT
+        paint.typeface = regular
         if (bat.isNotEmpty()) cv.drawText(bat, W - x - paint.measureText(bat), barTop + 190f, paint)
     }
 
@@ -350,6 +364,7 @@ object ReadingStandbyRenderer {
     private fun drawReadingChart(
         cv: Canvas,
         paint: Paint,
+        regular: Typeface,
         bold: Typeface,
         r7: String,
         streak: Int,
@@ -375,12 +390,12 @@ object ReadingStandbyRenderer {
         cv.drawText(head, x + 40f, y, paint)
         val headW = paint.measureText(head)
         if (goal > 0) {
-            paint.typeface = Typeface.DEFAULT
+            paint.typeface = regular
             paint.textSize = 40f
             val gText = if (today >= goal) "達成 $goal 分目標" else "目標 $goal 分"
             cv.drawText(gText, x + 40f + headW + 24f, y - 4f, paint)
         }
-        paint.typeface = Typeface.DEFAULT
+        paint.typeface = regular
         paint.textSize = 44f
         val sub = "近 7 天 ${formatMinutes(week)}" + if (streak > 1) "　連續 $streak 天" else ""
         cv.drawText(sub, W - x - paint.measureText(sub), y, paint)
@@ -434,13 +449,13 @@ object ReadingStandbyRenderer {
     private fun formatMinutes(min: Int): String =
         if (min < 60) "$min 分" else "${min / 60} 小時" + if (min % 60 > 0) " ${min % 60} 分" else ""
 
-    private fun drawCell(cv: Canvas, paint: Paint, bold: Typeface, raw: String, x: Float, y: Float, accent: Int, isColor: Boolean) {
+    private fun drawCell(cv: Canvas, paint: Paint, regular: Typeface, bold: Typeface, raw: String, x: Float, y: Float, accent: Int, isColor: Boolean) {
         val alert = raw.startsWith("!")
         val s = if (alert) raw.substring(1) else raw
         val sp = s.indexOf(' ')
         val lab = if (sp > 0) s.substring(0, sp) else ""
         val value = if (sp > 0) s.substring(sp + 1) else s
-        paint.typeface = Typeface.DEFAULT
+        paint.typeface = regular
         paint.textSize = 46f
         paint.color = Color.BLACK
         cv.drawText(lab, x, y, paint)

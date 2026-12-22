@@ -107,6 +107,16 @@ class HaCardWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_HA_CARD = "local.momobook.dashboard.HA_CARD"
 
+        fun notifyAllWidgets(context: Context) {
+            runCatching {
+                val mgr = AppWidgetManager.getInstance(context)
+                val ids = mgr.getAppWidgetIds(ComponentName(context, HaCardWidget::class.java))
+                if (ids.isNotEmpty()) {
+                    HaCardWidget().onUpdate(context, mgr, ids)
+                }
+            }
+        }
+
         private fun appendEntry(b: SpannableStringBuilder, item: String, accent: Int, isColor: Boolean) {
             if (!item.startsWith("!")) {
                 b.append(item)
