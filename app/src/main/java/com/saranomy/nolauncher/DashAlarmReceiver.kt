@@ -16,52 +16,64 @@ import java.io.FileOutputStream
 class DashAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE)
-        val minutes = when (intent.action) {
+        when (intent.action) {
             ACTION_SET -> {
                 val m = intent.getIntExtra("minutes", 0).coerceIn(0, MAX_INTERVAL_MINUTES)
                 prefs.edit().putInt("minutes", m).apply()
-                m
+                // Sync launcher dash mode when provisioned by HA script (`setup_ha_bridge.sh --dash N`)
+                val rtPrefs = context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE)
+                if (m > 0 || rtPrefs.getInt("dash", -1) < 0) {
+                    rtPrefs.edit().putInt("dash", m).apply()
+                }
+                schedule(context, m)
             }
             ACTION_FIRE -> {
                 val m = prefs.getInt("minutes", 0).coerceIn(0, MAX_INTERVAL_MINUTES)
-                if (isPlugged(context) || File(context.filesDir, "dash_always").exists()) {
+                val dashMode = RootTweaks.getDashMode(context)
+                if (dashMode < 0 || m <= 0) {
+                    schedule(context, 0)
+                    return
+                }
+                // Schedule next alarm first so next_trigger_ms reflects the upcoming wake time
+                schedule(context, m)
+                if (isPlugged(context) || RootTweaks.isDashAlwaysOn(context)) {
                     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
                     val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "molauncher:dash")
-                    wl?.acquire(45_000L)
+                    wl?.acquire(60_000L)
                     runCatching {
                         FileOutputStream(File(context.filesDir, "alarm_tick")).use { out ->
                             out.write((System.currentTimeMillis() / 1000L).toString().toByteArray())
                         }
                     }
-                    if (RootTweaks.getDashMode(context) >= 0) {
-                        val pending = goAsync()
-                        val appCtx = context.applicationContext
-                        Thread {
-                            try {
-                                LocalReadingStats.syncToHaPrefs(appCtx)
-                                RootTweaks.updateNextRefreshLabel(appCtx, m)
-                                val style = appCtx.getSharedPreferences("hacard", Context.MODE_PRIVATE)
-                                    .getString("style", "").orEmpty()
-                                if (style == "cover") RootTweaks.syncLatestBookCover(appCtx)
-                                val applied = RootTweaks.applyRenderedStandbyToSystem(
-                                    appCtx,
-                                    DevicePanelPrefs(appCtx).resolveActivePanel()
-                                )
-                                if (applied) {
-                                    RootTweaks.wakeAndSleepForStandbyRefresh()
-                                }
-                            } finally {
-                                if (wl?.isHeld == true) runCatching { wl.release() }
-                                pending.finish()
+                    val pending = goAsync()
+                    val appCtx = context.applicationContext
+                    Thread {
+                        try {
+                            LocalReadingStats.syncToHaPrefs(appCtx)
+                            RootTweaks.updateNextRefreshLabel(appCtx, m)
+                            val style = appCtx.getSharedPreferences("hacard", Context.MODE_PRIVATE)
+                                .getString("style", "").orEmpty()
+                            if (style == "cover") RootTweaks.syncLatestBookCover(appCtx)
+                            val applied = RootTweaks.applyRenderedStandbyToSystem(
+                                appCtx,
+                                DevicePanelPrefs(appCtx).resolveActivePanel(),
+                                requireDashActive = true
+                            )
+                            if (applied) {
+                                RootTweaks.wakeAndSleepForStandbyRefresh()
                             }
-                        }.start()
-                    }
+                        } finally {
+                            if (wl?.isHeld == true) runCatching { wl.release() }
+                            pending.finish()
+                        }
+                    }.start()
                 }
-                m
             }
-            else -> prefs.getInt("minutes", 0).coerceIn(0, MAX_INTERVAL_MINUTES)
+            else -> {
+                val m = prefs.getInt("minutes", 0).coerceIn(0, MAX_INTERVAL_MINUTES)
+                schedule(context, m)
+            }
         }
-        schedule(context, minutes)
     }
 
     companion object {
@@ -85,8 +97,13 @@ class DashAlarmReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             am.cancel(pi)
-            if (clamped <= 0) return
+            val prefs = context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE)
+            if (clamped <= 0) {
+                prefs.edit().remove("next_trigger_ms").apply()
+                return
+            }
             val triggerAt = System.currentTimeMillis() + clamped.toLong() * 60_000L
+            prefs.edit().putLong("next_trigger_ms", triggerAt).apply()
             val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
             if (canExact) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)

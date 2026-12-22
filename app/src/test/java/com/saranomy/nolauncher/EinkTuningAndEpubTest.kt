@@ -1,12 +1,15 @@
 // molauncher contributors: unit tests for EinkAppRow, EpubMaker, Kaleido 3 R3 pixels, and standby alerts, 2026-12-19. SPDX-License-Identifier: AGPL-3.0-or-later
 package com.saranomy.nolauncher
 
+import android.app.usage.UsageEvents
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -83,11 +86,11 @@ class EinkTuningAndEpubTest {
             today.minusDays(1) to 25L * 60_000L,
             today.minusDays(2) to 10L * 60_000L
         )
-        // External HA history has 40 min on today-1 (higher than local 25) and 15 min on today-3
+        // External HA history recorded on the same day has 40 min on today-1 and 15 min on today-3
         val extList = MutableList(30) { 0 }
         extList[28] = 40
         extList[26] = 15
-        val snap = ReadingStatsRules.buildSnapshot(local, today, extList.joinToString(","))
+        val snap = ReadingStatsRules.buildSnapshot(local, today, extList.joinToString(","), today.toString())
 
         assertEquals(109, snap.todayMin)
         assertEquals(109 + 40 + 10 + 15, snap.weekMin)
@@ -96,11 +99,94 @@ class EinkTuningAndEpubTest {
         assertEquals(30, snap.r30.split(",").size)
     }
 
+    @Test fun readingStatsDateRolloverDoesNotCarryYesterdayIntoToday() {
+        val yesterday = LocalDate.of(2026, 12, 21)
+        val today = LocalDate.of(2026, 12, 22)
+        val yesterdayCsv = (List(29) { 0 } + listOf(45)).joinToString(",")
+        val snap = ReadingStatsRules.mergeDatedSources(
+            localR30 = yesterdayCsv,
+            localDateIso = yesterday.toString(),
+            haR30 = "",
+            haDateIso = "",
+            today = today
+        )
+        assertEquals(0, snap.todayMin)
+        assertEquals("0,0,0,0,0,45,0", snap.r7)
+        assertEquals(1, snap.streak)
+    }
+
+    @Test fun readingStatsContinuousSessionExceeds30MinAndSplitsMidnight() {
+        val zone = ZoneId.of("Asia/Taipei")
+        val day1 = LocalDate.of(2026, 12, 21)
+        val day2 = LocalDate.of(2026, 12, 22)
+        val startDay1 = day1.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endDay2 = day2.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        // 2-hour continuous session from 23:00 on day1 to 01:00 on day2 (explicitly paused)
+        val resumeTs = day1.atTime(23, 0).atZone(zone).toInstant().toEpochMilli()
+        val pauseTs = day2.atTime(1, 0).atZone(zone).toInstant().toEpochMilli()
+        val events = listOf(
+            UsageEventSample("com.hyread.reader.v3", UsageEvents.Event.ACTIVITY_RESUMED, resumeTs),
+            UsageEventSample("com.hyread.reader.v3", UsageEvents.Event.ACTIVITY_PAUSED, pauseTs)
+        )
+        val byDay = ReadingStatsRules.accumulateEventsByDay(events, startDay1, endDay2, zone)
+        assertEquals(60L * 60_000L, byDay[day1])
+        assertEquals(60L * 60_000L, byDay[day2])
+
+        // Unclosed trailing session is capped at 30 minutes
+        val unclosedResume = day2.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val nowTs = day2.atTime(13, 0).atZone(zone).toInstant().toEpochMilli()
+        val unclosed = ReadingStatsRules.accumulateEventsByDay(
+            listOf(UsageEventSample("com.hyread.reader.v3", UsageEvents.Event.ACTIVITY_RESUMED, unclosedResume)),
+            startDay1,
+            nowTs,
+            zone
+        )
+        assertEquals(ReadingStatsRules.MAX_UNCLOSED_SEGMENT_MS, unclosed[day2])
+    }
+
+    @Test fun rootTweaksShellQuoteAndCoverPathValidation() {
+        assertEquals("'a'\\''b'", RootTweaks.shellQuote("a'b"))
+        assertTrue(RootTweaks.isSafeLocalCoverPath("/data/data/com.moan.momoeinkreader/files/covers/book1.jpg"))
+        assertFalse(RootTweaks.isSafeLocalCoverPath("/data/adb/momobook-ha/token"))
+        assertFalse(RootTweaks.isSafeLocalCoverPath("/data/data/com.moan.momoeinkreader/../../adb/momobook-ha/token"))
+        assertFalse(RootTweaks.isSafeRemoteCoverUrl("http://example.com/cover.jpg"))
+        assertFalse(RootTweaks.isSafeRemoteCoverUrl("https://127.0.0.1/secret"))
+        assertFalse(RootTweaks.isSafeRemoteCoverUrl("https://192.168.1.10/cover.jpg"))
+    }
+
     @Test fun readingStatsStreakPreservesYesterdayWhenTodayPending() {
         val days = listOf(0, 0, 10, 20, 15, 0) // today = 0, yesterday..3 days ago >= 5
         assertEquals(3, ReadingStatsRules.computeStreak(days))
 
         val broken = listOf(10, 20, 0, 0) // yesterday = 0 breaks streak
         assertEquals(0, ReadingStatsRules.computeStreak(broken))
+
+        // Long HA streak (> 30 days) verified against actual last qualifying day
+        val today = LocalDate.of(2026, 12, 22)
+        val haAll30 = List(30) { 10 }.joinToString(",")
+        val haTodayZeroYest10 = (List(29) { 10 } + listOf(0)).joinToString(",")
+        val haYestZeroPrev10 = (List(28) { 10 } + listOf(0, 0)).joinToString(",")
+
+        // Same-day HA already counted today -> keep 45
+        assertEquals(45, ReadingStatsRules.resolveEffectiveStreak(30, 45, haAll30, "2026-12-22", today, 20))
+        // Same-day HA carried over yesterday (HA today=0) while local today=10 -> extend to 46
+        assertEquals(46, ReadingStatsRules.resolveEffectiveStreak(30, 45, haTodayZeroYest10, "2026-12-22", today, 10))
+        // Yesterday HA qualified on yesterday -> today=10 extends to 46, today=0 keeps 45
+        assertEquals(46, ReadingStatsRules.resolveEffectiveStreak(30, 45, haAll30, "2026-12-21", today, 10))
+        assertEquals(45, ReadingStatsRules.resolveEffectiveStreak(30, 45, haAll30, "2026-12-21", today, 0))
+        // Yesterday HA had 0 on yesterday (carried over from 2 days ago) -> streak broken, do NOT carry 45
+        assertEquals(1, ReadingStatsRules.resolveEffectiveStreak(1, 45, haTodayZeroYest10, "2026-12-21", today, 10))
+        assertEquals(1, ReadingStatsRules.resolveEffectiveStreak(1, 45, haYestZeroPrev10, "2026-12-22", today, 10))
+        // Gap >= 2 days -> do not carry
+        assertEquals(30, ReadingStatsRules.resolveEffectiveStreak(30, 45, haAll30, "2026-12-19", today, 10))
+
+        // 7-day-only HA update preserves older 23 days
+        val oldHa = (List(23) { 20 } + List(7) { 5 }).joinToString(",")
+        val overlaid = ReadingStatsRules.overlayR7OntoHaR30(oldHa, "2026-12-22", "1,2,3,4,5,6,7", today)
+        val nums = ReadingStatsRules.parseCsvMinutes(overlaid, 30)
+        assertEquals(20, nums[0])
+        assertEquals(20, nums[22])
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), nums.takeLast(7))
     }
 }

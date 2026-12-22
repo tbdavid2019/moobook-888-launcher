@@ -34,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -550,6 +551,13 @@ fun WirelessAndHaToolsDialog(
     var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     val haPrefs = remember { context.getSharedPreferences("hacard", Context.MODE_PRIVATE) }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            // Clear reference so Compose finishes any in-flight draw before GC reclaims the bitmap
+            previewBitmap = null
+        }
+    }
+
     LaunchedEffect(Unit) {
         val synced = withContext(Dispatchers.IO) {
             val probed = RootTweaks.probeDeviceState(context)
@@ -568,15 +576,25 @@ fun WirelessAndHaToolsDialog(
 
     if (showStandbyPreview) {
         EInkDialogFrame(
-            onDismissRequest = { showStandbyPreview = false },
+            onDismissRequest = {
+                showStandbyPreview = false
+                previewBitmap = null
+            },
             title = {
                 Column {
                     Text("動態待機畫面預覽", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("1264×1680（${panelType?.label ?: "自動"}）", fontSize = 14.sp, color = Color(0xFF1A1A1A))
+                    Text(
+                        "${ReadingStandbyRenderer.W}×${ReadingStandbyRenderer.H}（${panelType?.label ?: "自動"}）",
+                        fontSize = 14.sp,
+                        color = Color(0xFF1A1A1A)
+                    )
                 }
             },
             actions = {
-                TextButton(onClick = { showStandbyPreview = false }) {
+                TextButton(onClick = {
+                    showStandbyPreview = false
+                    previewBitmap = null
+                }) {
                     Text("返回", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                 }
             }
@@ -585,7 +603,7 @@ fun WirelessAndHaToolsDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.78f)
-                        .aspectRatio(1264f / 1680f)
+                        .aspectRatio(ReadingStandbyRenderer.W.toFloat() / ReadingStandbyRenderer.H.toFloat())
                         .border(2.dp, Color.Black, RoundedCornerShape(6.dp))
                         .clip(RoundedCornerShape(6.dp)),
                     contentAlignment = Alignment.Center
@@ -732,8 +750,14 @@ fun WirelessAndHaToolsDialog(
                     enabled = true
                 ) { target ->
                     scope.launch {
-                        withContext(Dispatchers.IO) { RootTweaks.setDashAlways(context, target) }
-                        onMessage(if (target) "已開啟未插電定時重畫" else "已改回僅充電時立架重畫")
+                        val ok = withContext(Dispatchers.IO) { RootTweaks.setDashAlways(context, target) }
+                        onMessage(
+                            if (ok) {
+                                if (target) "已開啟未插電定時重畫" else "已改回僅充電時立架重畫"
+                            } else {
+                                "設定失敗：${RootTweaks.lastError.ifBlank { "需要 Root 權限" }}"
+                            }
+                        )
                         tick++
                     }
                 }
@@ -776,9 +800,11 @@ fun WirelessAndHaToolsDialog(
                         LocalReadingStats.syncToHaPrefs(context)
                         if (style == "cover") RootTweaks.syncLatestBookCover(context)
                         if (dashMode >= 0) RootTweaks.updateNextRefreshLabel(context, dashMode)
-                        val file = runCatching { ReadingStandbyRenderer.render(context, panelType) }.getOrNull()
-                        if (dashMode >= 0) {
-                            RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                        val file = synchronized(RootTweaks.standbyLock) {
+                            runCatching { ReadingStandbyRenderer.render(context, panelType) }.getOrNull()
+                        }
+                        if (file != null && dashMode >= 0) {
+                            RootTweaks.publishStandbyFile(file, requireDashActive = true, context = context)
                         }
                         file?.takeIf { it.isFile }?.let {
                             val opts = BitmapFactory.Options().apply { inSampleSize = 2 }

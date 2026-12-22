@@ -175,7 +175,7 @@ card() {
   case "$msg" in unknown|unavailable|"$msgent 404"*) msg="" ;; esac
   echo "$mj" | grep -q '"state"' || msg=""
 
-  set -- --es r30 "$r30" --es message "$msg" --es weather "$(weather)" --es battery "電量 $cap% $st$est" --es holiday "$(holiday)" --es r7 "$r7" --ei streak "$streak"
+  set -- --es r30 "$r30" --es r30_date "$(date -d "@$now" +%Y-%m-%d)" --es message "$msg" --es weather "$(weather)" --es battery "電量 $cap% $st$est" --es holiday "$(holiday)" --es r7 "$r7" --ei streak "$streak"
   [ -n "$title" ] && set -- "$@" --es title "$title" --es body "$body" --es time "$(date +%H:%M)"
   [ -f "$D/dash" ] && cover && :
   F="/data/data/$PKG/files/dash_always"

@@ -41,36 +41,37 @@ object ReadingStandbyRenderer {
         val accent = if (isColor) Color.rgb(200, 40, 40) else Color.BLACK
         val p = context.getSharedPreferences("hacard", Context.MODE_PRIVATE)
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        cv.drawColor(Color.WHITE)
+        var coverBitmap: Bitmap? = null
+        var processedCover: Bitmap? = null
+        try {
+            val cv = Canvas(bmp)
+            cv.drawColor(Color.WHITE)
 
-        val fontChoice = runCatching { HomeThemePrefs(context).fontChoice }.getOrDefault(AppFontChoice.SYSTEM)
-        val regular = resolveNativeAppTypeface(context, fontChoice, bold = false)
-        val bold = resolveNativeAppTypeface(context, fontChoice, bold = true)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            typeface = regular
-        }
-        val x = 80f
-        val now = Calendar.getInstance()
-
-        val standbyStyle = p.getString("style", "").orEmpty()
-        val coverFile = if (standbyStyle == "cover") pickCover(context) else null
-        val coverBitmap = coverFile?.takeIf { it.length() > 0L }?.let { BitmapFactory.decodeFile(it.path) }
-        val alert = alertText(p.getString("title", "").orEmpty(), p.getString("body", "").orEmpty())
-
-        if (coverBitmap != null) {
-            val processedCover = if (isColor) {
-                EinkImageProcessor.applyKaleido3R3(coverBitmap)
-            } else {
-                EinkImageProcessor.toGrayscaleBitmap(coverBitmap)
+            val fontChoice = runCatching { HomeThemePrefs(context).fontChoice }.getOrDefault(AppFontChoice.SYSTEM)
+            val regular = resolveNativeAppTypeface(context, fontChoice, bold = false)
+            val bold = resolveNativeAppTypeface(context, fontChoice, bold = true)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                typeface = regular
             }
-            if (processedCover !== coverBitmap) coverBitmap.recycle()
-            drawCoverPage(context, cv, paint, regular, bold, p, now, processedCover, accent, isColor)
-            processedCover.recycle()
-            if (alert.isNotEmpty()) drawAlarmBanner(cv, paint, bold, alert, accent)
-            return saveBitmap(context, bmp)
-        }
+            val x = 80f
+            val now = Calendar.getInstance()
+
+            val standbyStyle = p.getString("style", "").orEmpty()
+            val coverFile = if (standbyStyle == "cover") pickCover(context) else null
+            coverBitmap = coverFile?.takeIf { it.length() > 0L }?.let { decodeCoverBounded(it) }
+            val alert = alertText(p.getString("title", "").orEmpty(), p.getString("body", "").orEmpty())
+
+            if (coverBitmap != null) {
+                processedCover = if (isColor) {
+                    EinkImageProcessor.applyKaleido3R3(coverBitmap)
+                } else {
+                    EinkImageProcessor.toGrayscaleBitmap(coverBitmap)
+                }
+                drawCoverPage(context, cv, paint, regular, bold, p, now, processedCover, accent, isColor)
+                if (alert.isNotEmpty()) drawAlarmBanner(cv, paint, bold, alert, accent)
+                return saveBitmap(context, bmp)
+            }
 
         // Date header
         paint.typeface = bold
@@ -182,8 +183,31 @@ object ReadingStandbyRenderer {
         cv.drawText(upd, x, H - 80f, paint)
         if (bat.isNotEmpty()) cv.drawText(bat, W - x - paint.measureText(bat), H - 80f, paint)
 
-        if (alert.isNotEmpty()) drawAlarmBanner(cv, paint, bold, alert, accent)
-        return saveBitmap(context, bmp)
+            if (alert.isNotEmpty()) drawAlarmBanner(cv, paint, bold, alert, accent)
+            return saveBitmap(context, bmp)
+        } finally {
+            if (processedCover != null && processedCover !== coverBitmap && !processedCover.isRecycled) {
+                processedCover.recycle()
+            }
+            if (coverBitmap != null && !coverBitmap.isRecycled) {
+                coverBitmap.recycle()
+            }
+            if (!bmp.isRecycled) {
+                bmp.recycle()
+            }
+        }
+    }
+
+    private fun decodeCoverBounded(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > W * 2 || bounds.outHeight / sample > H * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeFile(file.path, opts)
     }
 
     fun alertText(title: String, body: String): String {
@@ -331,17 +355,29 @@ object ReadingStandbyRenderer {
         val dbFile = File(dir, "momo.db")
         if (!dbFile.exists()) return hy
         return runCatching {
-            SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 db.rawQuery("SELECT coverPath, cover, lastReadTime FROM Book WHERE lastReadTime > 0 ORDER BY lastReadTime DESC LIMIT 1", null).use { q ->
                     if (!q.moveToFirst()) {
                         hy
                     } else {
-                        var path = q.getString(0)
-                        if (path.isNullOrEmpty()) path = q.getString(1)
-                        var t = q.getLong(2)
+                        var path = if (q.getType(0) == android.database.Cursor.FIELD_TYPE_STRING) q.getString(0) else null
+                        if (path.isNullOrEmpty() && q.getType(1) == android.database.Cursor.FIELD_TYPE_STRING) {
+                            path = q.getString(1)
+                        }
+                        var t = if (q.getType(2) == android.database.Cursor.FIELD_TYPE_INTEGER) q.getLong(2) else 0L
                         if (t in 1L..99_999_999_999L) t *= 1000L
                         if (!path.isNullOrEmpty()) {
-                            FileOutputStream(File(dir, "momo_cover_path")).use { it.write(path.toByteArray(Charsets.UTF_8)) }
+                            val pathDst = File(dir, "momo_cover_path")
+                            val pathTmp = File.createTempFile("momo_path_", ".tmp", dir)
+                            try {
+                                FileOutputStream(pathTmp).use { it.write(path.toByteArray(Charsets.UTF_8)) }
+                                if (!pathTmp.renameTo(pathDst)) {
+                                    pathTmp.copyTo(pathDst, overwrite = true)
+                                    pathTmp.delete()
+                                }
+                            } catch (e: Exception) {
+                                pathTmp.delete()
+                            }
                         }
                         val momoCover = File(dir, "cover_momo.jpg")
                         if (t > hyTime && momoCover.length() > 0L) momoCover else hy
@@ -353,12 +389,23 @@ object ReadingStandbyRenderer {
 
     private fun saveBitmap(context: Context, b: Bitmap): File {
         val dst = File(context.filesDir, "standby_dash.png")
-        val tmp = File(context.filesDir, "standby_dash.tmp")
-        FileOutputStream(tmp).use { out -> b.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        tmp.renameTo(dst)
-        dst.setReadable(true, false)
-        b.recycle()
-        return dst
+        val tmp = File.createTempFile("standby_dash_", ".tmp", context.filesDir)
+        try {
+            FileOutputStream(tmp).use { out ->
+                if (!b.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw java.io.IOException("Failed to encode standby PNG")
+                }
+            }
+            if (!tmp.renameTo(dst)) {
+                tmp.copyTo(dst, overwrite = true)
+                tmp.delete()
+            }
+            dst.setReadable(true, false)
+            return dst
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
     }
 
     private fun drawReadingChart(

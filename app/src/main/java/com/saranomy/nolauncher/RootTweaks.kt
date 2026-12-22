@@ -13,6 +13,105 @@ object RootTweaks {
     private const val FTS_GESTURE_MODE = "/sys/devices/platform/fe5a0000.i2c/i2c-1/1-0038/fts_gesture_mode"
     private const val HA_DIR = "/data/adb/momobook-ha"
 
+    /** Serializes standby rendering, cover copying, and `/data/mogu/dash.png` publishing. */
+    val standbyLock = Any()
+
+    /** Single-quotes an arbitrary argument safely for POSIX sh / Android mksh. */
+    fun shellQuote(arg: String): String = "'" + arg.replace("'", "'\\''") + "'"
+
+    private val ALLOWED_COVER_PREFIXES = listOf(
+        "/data/data/com.moan.momoeinkreader/",
+        "/data/user/0/com.moan.momoeinkreader/",
+        "/sdcard/",
+        "/storage/emulated/0/"
+    )
+
+    fun isSafeLocalCoverPath(path: String): Boolean {
+        if (path.isBlank() || path.any { it.code < 0x20 || it.code == 0x7F }) return false
+        val normalized = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        if (".." in path.split('/', '\\')) return false
+        return ALLOWED_COVER_PREFIXES.any { prefix -> normalized.startsWith(prefix) }
+    }
+
+    fun resolveSafeRemoteAddress(rawUrl: String): Pair<java.net.URL, java.net.InetAddress>? {
+        val url = runCatching { java.net.URL(rawUrl) }.getOrNull() ?: return null
+        if (!url.protocol.equals("https", ignoreCase = true)) return null
+        val host = url.host?.trim().orEmpty()
+        if (host.isEmpty() || host.equals("localhost", ignoreCase = true)) return null
+        val addrs = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return null
+        if (addrs.isEmpty()) return null
+        val allPublic = addrs.none { addr ->
+            addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isSiteLocalAddress || addr.isMulticastAddress
+        }
+        if (!allPublic) return null
+        return url to addrs.first()
+    }
+
+    fun isSafeRemoteCoverUrl(rawUrl: String): Boolean = resolveSafeRemoteAddress(rawUrl) != null
+
+    /**
+     * Fetches an HTTPS cover image without DNS-rebinding TOCTOU or unvalidated redirects:
+     * resolves and validates the public IP once per hop, pins the socket connection to that exact
+     * IP while preserving TLS SNI/hostname verification, and caps redirects/size/time.
+     */
+    private fun fetchSafeRemoteCoverBytes(initialUrl: String, maxBytes: Int = 6 * 1024 * 1024): ByteArray? {
+        val deadlineMs = android.os.SystemClock.elapsedRealtime() + 15_000L
+        var currentUrl = initialUrl
+        for (hop in 0..3) {
+            val (url, pinnedAddr) = resolveSafeRemoteAddress(currentUrl) ?: return null
+            val remainingMs = (deadlineMs - android.os.SystemClock.elapsedRealtime()).toInt()
+            if (remainingMs <= 500) return null
+            val conn = (url.openConnection() as? javax.net.ssl.HttpsURLConnection) ?: return null
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = minOf(8_000, remainingMs)
+                conn.readTimeout = minOf(8_000, remainingMs)
+                conn.setRequestProperty("Accept", "image/*")
+                val defaultFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()
+                val targetHost = url.host
+                val targetPort = if (url.port > 0) url.port else 443
+                conn.sslSocketFactory = object : javax.net.ssl.SSLSocketFactory() {
+                    override fun getDefaultCipherSuites(): Array<String> = defaultFactory.defaultCipherSuites
+                    override fun getSupportedCipherSuites(): Array<String> = defaultFactory.supportedCipherSuites
+                    private fun connectPinned(): java.net.Socket {
+                        val raw = java.net.Socket()
+                        raw.connect(java.net.InetSocketAddress(pinnedAddr, targetPort), minOf(8_000, remainingMs))
+                        return defaultFactory.createSocket(raw, targetHost, targetPort, true)
+                    }
+                    override fun createSocket(s: java.net.Socket?, host: String?, port: Int, autoClose: Boolean): java.net.Socket =
+                        defaultFactory.createSocket(s, targetHost, port, autoClose)
+                    override fun createSocket(host: String?, port: Int): java.net.Socket = connectPinned()
+                    override fun createSocket(host: String?, port: Int, localHost: java.net.InetAddress?, localPort: Int): java.net.Socket = connectPinned()
+                    override fun createSocket(host: java.net.InetAddress?, port: Int): java.net.Socket = connectPinned()
+                    override fun createSocket(address: java.net.InetAddress?, port: Int, localAddress: java.net.InetAddress?, localPort: Int): java.net.Socket = connectPinned()
+                }
+                val code = conn.responseCode
+                if (code in 301..308 && code != 304) {
+                    val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                    if (loc.isEmpty()) return null
+                    currentUrl = java.net.URL(url, loc).toString()
+                    continue
+                }
+                if (code !in 200..299) return null
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                conn.inputStream.use { input ->
+                    while (true) {
+                        if (android.os.SystemClock.elapsedRealtime() > deadlineMs) return null
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        if (out.size() + n > maxBytes) return null
+                        out.write(buf, 0, n)
+                    }
+                }
+                return out.toByteArray()
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return null
+    }
+
     private val BLOAT_PACKAGES = listOf(
         "com.android.printspooler",
         "com.android.traceur",
@@ -68,7 +167,7 @@ object RootTweaks {
                 "wp=\$(getprop persist.sys.mogu.wallpaper 2>/dev/null); " +
                 "if [ -f $HA_DIR/dash ]; then echo dash=\$(cat $HA_DIR/dash 2>/dev/null); " +
                 "elif printf '%s' \"\$wp\" | grep -q 'dash\\.png'; then echo dash=0; else echo dash=-1; fi; " +
-                "[ -f $HA_DIR/dash_always ] && echo dash_always=1 || echo dash_always=0"
+                "if [ -d $HA_DIR ]; then echo ha_dir=1; [ -f $HA_DIR/dash_always ] && echo dash_always=1 || echo dash_always=0; else echo ha_dir=0; fi"
             val proc = ProcessBuilder(bin, "-c", cmd).redirectErrorStream(true).start()
             val text = proc.inputStream.bufferedReader().readText()
             if (proc.waitFor() != 0) return false
@@ -101,10 +200,17 @@ object RootTweaks {
             .apply()
         if (resolvedDash >= 0) {
             dashAlarm.edit().putInt("minutes", resolvedDash).apply()
+        } else {
+            dashAlarm.edit().putInt("minutes", 0).apply()
+            DashAlarmReceiver.schedule(context, 0)
         }
-        val haDashAlways = map["dash_always"] == "1"
-        if (haDashAlways) {
-            runCatching { File(context.filesDir, "dash_always").createNewFile() }
+        if (map["ha_dir"] == "1") {
+            val haDashAlways = map["dash_always"] == "1"
+            val localFlag = File(context.filesDir, "dash_always")
+            runCatching {
+                if (haDashAlways) localFlag.createNewFile() else localFlag.delete()
+            }
+            prefs.edit().putBoolean("dash_always", haDashAlways).apply()
         }
         return true
     }
@@ -230,15 +336,16 @@ object RootTweaks {
 
     fun setFeature(context: Context, name: String, enabled: Boolean): Boolean {
         val cacheDir = runCatching { copyTweaksAssets(context) }.getOrNull() ?: return false
+        val qCache = shellQuote(cacheDir)
         val sd = "/data/adb/service.d"
         val klDir = "/data/system/devices/keylayout"
         val rebind = "echo gpio-keys > /sys/bus/platform/drivers/gpio-keys/unbind 2>/dev/null; sleep 1; echo gpio-keys > /sys/bus/platform/drivers/gpio-keys/bind 2>/dev/null; "
 
         val cmd = when (name) {
             "keys" -> if (enabled) {
-                "mkdir -p $klDir $sd && cp '$cacheDir/gpio-keys.kl' '$klDir/' && chown -R system:system /data/system/devices && chmod 644 '$klDir/gpio-keys.kl' && restorecon -R /data/system/devices && " +
+                "mkdir -p $klDir $sd && cp $qCache/gpio-keys.kl '$klDir/' && chown -R system:system /data/system/devices && chmod 644 '$klDir/gpio-keys.kl' && restorecon -R /data/system/devices && " +
                     "pkill -f 'service.d/momo-key[s]' 2>/dev/null || true; " +
-                    "cp '$cacheDir/momo-keys.sh' '$sd/' && chmod 755 '$sd/momo-keys.sh' && $rebind" +
+                    "cp $qCache/momo-keys.sh '$sd/' && chmod 755 '$sd/momo-keys.sh' && $rebind" +
                     "(nohup sh '$sd/momo-keys.sh' </dev/null >/dev/null 2>&1 &)"
             } else {
                 // Bracket prevents pkill -f from matching this su -c shell command itself.
@@ -246,8 +353,8 @@ object RootTweaks {
             }
             "gesture" -> if (enabled) {
                 "mkdir -p $sd && pkill -f 'service.d/momo-gestur[e]' 2>/dev/null || true; " +
-                    "cp '$cacheDir/momo-gesture.sh' '$sd/' && chmod 755 '$sd/momo-gesture.sh' && " +
-                    "{ [ -f /data/adb/momo-gesture.conf ] || cp '$cacheDir/momo-gesture.conf' /data/adb/; } && " +
+                    "cp $qCache/momo-gesture.sh '$sd/' && chmod 755 '$sd/momo-gesture.sh' && " +
+                    "{ [ -f /data/adb/momo-gesture.conf ] || cp $qCache/momo-gesture.conf /data/adb/; } && " +
                     "(nohup sh '$sd/momo-gesture.sh' </dev/null >/dev/null 2>&1 &)"
             } else {
                 "n=momo-gestur; pkill -f 'service.d/momo-gestur[e]' 2>/dev/null; rm -f '$sd/'\${n}e.sh; [ -w '$FTS_GESTURE_MODE' ] && echo 0 > '$FTS_GESTURE_MODE'; true"
@@ -270,30 +377,40 @@ object RootTweaks {
             context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).getBoolean("dash_always", false)
 
     fun setDashAlways(context: Context, enabled: Boolean): Boolean {
+        val cmd = if (enabled) {
+            "if [ -d $HA_DIR ]; then touch $HA_DIR/dash_always; fi"
+        } else {
+            "if [ -d $HA_DIR ]; then rm -f $HA_DIR/dash_always; fi"
+        }
+        val rootOk = su(cmd)
+        if (!rootOk) return false
+
         val localFlag = File(context.filesDir, "dash_always")
         runCatching {
             if (enabled) localFlag.createNewFile() else localFlag.delete()
         }
-        val cmd = if (enabled) {
-            "{ [ -d $HA_DIR ] && touch $HA_DIR/dash_always; } || true"
-        } else {
-            "rm -f $HA_DIR/dash_always 2>/dev/null || true"
-        }
-        su(cmd)
         context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).edit().putBoolean("dash_always", enabled).apply()
         val minutes = getDashMode(context)
         if (minutes > 0) {
             updateNextRefreshLabel(context, minutes)
-            applyRenderedStandbyToSystem(context, DevicePanelPrefs(context).resolveActivePanel())
+            applyRenderedStandbyToSystem(context, DevicePanelPrefs(context).resolveActivePanel(), requireDashActive = true)
         }
         return true
     }
 
+    /**
+     * Updates the standby footer's `next` timestamp using the actual scheduled alarm time when
+     * available, falling back to `now + minutes` only if no future trigger is recorded yet.
+     */
     fun updateNextRefreshLabel(context: Context, minutes: Int) {
         val haPrefs = context.getSharedPreferences("hacard", Context.MODE_PRIVATE)
         val shouldShowNext = minutes > 0 && (DashAlarmReceiver.isPlugged(context) || isDashAlwaysOn(context))
         val nextText = if (shouldShowNext) {
-            val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MINUTE, minutes) }
+            val scheduledMs = context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE)
+                .getLong("next_trigger_ms", 0L)
+            val nowMs = System.currentTimeMillis()
+            val targetMs = if (scheduledMs > nowMs + 10_000L) scheduledMs else nowMs + minutes.toLong() * 60_000L
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = targetMs }
             String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
         } else {
             ""
@@ -301,41 +418,76 @@ object RootTweaks {
         haPrefs.edit().putString("next", nextText).commit()
     }
 
-    fun setDashMode(context: Context, minutes: Int, panelType: PanelType? = null): Boolean {
+    fun setDashMode(context: Context, minutes: Int, panelType: PanelType? = null): Boolean = synchronized(standbyLock) {
+        val prevDash = getDashMode(context)
         val cmd = if (minutes < 0) {
             "rm -f $HA_DIR/dash 2>/dev/null || true; " +
                 "resetprop -p --delete persist.sys.mogu.wallpaper 2>/dev/null || true; " +
                 "setprop persist.sys.mogu.wallpaper data/mogu/1315464001.png"
         } else {
-            "{ [ -d $HA_DIR ] && echo $minutes > $HA_DIR/dash; } || true"
+            "if [ -d $HA_DIR ]; then echo $minutes > $HA_DIR/dash; fi"
         }
-        val ok = su(cmd)
-        if (!ok) return false
+        if (!su(cmd)) return false
+
         if (minutes >= 0) {
+            DashAlarmReceiver.schedule(context, minutes)
             LocalReadingStats.syncToHaPrefs(context)
             updateNextRefreshLabel(context, minutes)
             val style = context.getSharedPreferences("hacard", Context.MODE_PRIVATE).getString("style", "").orEmpty()
             if (style == "cover") syncLatestBookCover(context)
-            if (!applyRenderedStandbyToSystem(context, panelType)) return false
+            if (!applyRenderedStandbyToSystem(context, panelType, requireDashActive = false)) {
+                // Roll back alarm & HA dash file on failure so state never diverges
+                DashAlarmReceiver.schedule(context, prevDash.coerceAtLeast(0))
+                val rollback = if (prevDash < 0) {
+                    "rm -f $HA_DIR/dash 2>/dev/null || true"
+                } else {
+                    "if [ -d $HA_DIR ]; then echo $prevDash > $HA_DIR/dash; fi"
+                }
+                su(rollback)
+                return false
+            }
         } else {
             context.getSharedPreferences("hacard", Context.MODE_PRIVATE).edit().putString("next", "").commit()
+            DashAlarmReceiver.schedule(context, 0)
         }
         context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).edit().putInt("dash", minutes).apply()
         context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE).edit().putInt("minutes", minutes.coerceAtLeast(0)).apply()
-        DashAlarmReceiver.schedule(context, minutes.coerceAtLeast(0))
-        return true
+        true
     }
 
-    fun applyRenderedStandbyToSystem(context: Context, panelType: PanelType?): Boolean {
+    fun publishStandbyFile(
+        rendered: File,
+        requireDashActive: Boolean = false,
+        context: Context? = null
+    ): Boolean = synchronized(standbyLock) {
+        if (requireDashActive && context != null && getDashMode(context) < 0) {
+            return false
+        }
+        if (!rendered.isFile || rendered.length() <= 0L) return false
+        val qSrc = shellQuote(rendered.absolutePath)
+        su(
+            "mkdir -p /data/mogu && " +
+                "cp $qSrc /data/mogu/dash.tmp && " +
+                "mv /data/mogu/dash.tmp /data/mogu/dash.png && " +
+                "chown system:system /data/mogu/dash.png && " +
+                "chmod 644 /data/mogu/dash.png && " +
+                "(restorecon /data/mogu/dash.png 2>/dev/null || true) && " +
+                "setprop persist.sys.mogu.wallpaper /data/mogu/dash.png"
+        )
+    }
+
+    fun applyRenderedStandbyToSystem(
+        context: Context,
+        panelType: PanelType?,
+        requireDashActive: Boolean = false
+    ): Boolean = synchronized(standbyLock) {
+        if (requireDashActive && getDashMode(context) < 0) {
+            return false
+        }
         val rendered = runCatching {
             ReadingStandbyRenderer.render(context, panelType)
         }.getOrNull() ?: return false
-        return su(
-            "mkdir -p /data/mogu && cp '${rendered.absolutePath}' /data/mogu/dash.tmp && mv /data/mogu/dash.tmp /data/mogu/dash.png && " +
-                "chown system:system /data/mogu/dash.png && chmod 644 /data/mogu/dash.png && " +
-                "restorecon /data/mogu/dash.png 2>/dev/null || true; " +
-                "setprop persist.sys.mogu.wallpaper /data/mogu/dash.png"
-        )
+        publishStandbyFile(rendered, requireDashActive = requireDashActive, context = context)
     }
 
     /**
@@ -354,52 +506,78 @@ object RootTweaks {
 
     /**
      * Syncs both HyRead's latest cover (preserving HIBERNATE_PIC.xml mtime) and momoBOOK Reader's
-     * Room DB (`mybook-room.db` + `-wal`) plus its cover image so cover mode works standalone
-     * without requiring `ha-report.sh`.
+     * Room DB (`mybook-room.db` + `-wal`/`-shm`) plus its cover image so cover mode works standalone
+     * without requiring `ha-report.sh`. Remote HTTPS cover fetches run OUTSIDE [standbyLock] so
+     * slow networks never block unrelated standby/mode actions.
      */
     fun syncLatestBookCover(context: Context): Boolean {
-        val filesDir = context.filesDir.absolutePath
-        su(
-            "F='$filesDir'; own=\$(stat -c %u:%g \"\$F\"); " +
-                "pf=/data/data/com.hyread.reader.v3/shared_prefs/HIBERNATE_PIC.xml; " +
-                "f=\$(sed -n 's:.*<string name=\"LastReadCover\">\\(.*\\)</string>.*:\\1:p' \"\$pf\" 2>/dev/null); " +
-                "if [ -n \"\$f\" ] && [ -s \"\$f\" ]; then " +
-                "cp \"\$f\" \"\$F/cover.tmp\" && mv \"\$F/cover.tmp\" \"\$F/cover.jpg\" && chown \"\$own\" \"\$F/cover.jpg\" && chmod 600 \"\$F/cover.jpg\"; " +
-                "fi; " +
-                "[ -f \"\$F/cover.jpg\" ] && [ -f \"\$pf\" ] && touch -r \"\$pf\" \"\$F/cover.jpg\"; " +
-                "db=/data/data/com.moan.momoeinkreader/databases/mybook-room.db; " +
-                "if [ -f \"\$db\" ]; then " +
-                "for x in '' -wal; do [ -f \"\$db\$x\" ] && cp \"\$db\$x\" \"\$F/momo.db\$x\" && chown \"\$own\" \"\$F/momo.db\$x\" && chmod 600 \"\$F/momo.db\$x\"; done; " +
-                "fi; true"
-        )
-        // Inspect momo.db (populates momo_cover_path if momoBOOK Reader has a book)
-        ReadingStandbyRenderer.pickCover(context)
-        val momoPathFile = File(context.filesDir, "momo_cover_path")
-        val momoPath = runCatching { momoPathFile.takeIf { it.isFile }?.readText()?.trim().orEmpty() }.getOrDefault("")
-        if (momoPath.startsWith("/")) {
+        val remoteUrlToFetch: String? = synchronized(standbyLock) {
+            val qFilesDir = shellQuote(context.filesDir.absolutePath)
             su(
-                "F='$filesDir'; own=\$(stat -c %u:%g \"\$F\"); " +
-                    "if [ -s '$momoPath' ]; then cp '$momoPath' \"\$F/cover_momo.tmp\" && mv \"\$F/cover_momo.tmp\" \"\$F/cover_momo.jpg\" && chown \"\$own\" \"\$F/cover_momo.jpg\" && chmod 600 \"\$F/cover_momo.jpg\"; fi; true"
+                "F=$qFilesDir; own=\$(stat -c %u:%g \"\$F\"); " +
+                    "pf=/data/data/com.hyread.reader.v3/shared_prefs/HIBERNATE_PIC.xml; " +
+                    "f=\$(sed -n 's:.*<string name=\"LastReadCover\">\\(.*\\)</string>.*:\\1:p' \"\$pf\" 2>/dev/null); " +
+                    "if [ -n \"\$f\" ] && [ -f \"\$f\" ] && [ ! -L \"\$f\" ] && [ -s \"\$f\" ]; then " +
+                    "cp \"\$f\" \"\$F/cover.tmp\" && mv \"\$F/cover.tmp\" \"\$F/cover.jpg\" && chown \"\$own\" \"\$F/cover.jpg\" && chmod 600 \"\$F/cover.jpg\"; " +
+                    "fi; " +
+                    "[ -f \"\$F/cover.jpg\" ] && [ -f \"\$pf\" ] && touch -r \"\$pf\" \"\$F/cover.jpg\"; " +
+                    "db=/data/data/com.moan.momoeinkreader/databases/mybook-room.db; " +
+                    "if [ -f \"\$db\" ]; then " +
+                    "for x in '' -wal -shm; do " +
+                    "if [ -f \"\$db\$x\" ]; then cp \"\$db\$x\" \"\$F/momo.db\$x.tmp\" && mv \"\$F/momo.db\$x.tmp\" \"\$F/momo.db\$x\" && chown \"\$own\" \"\$F/momo.db\$x\" && chmod 600 \"\$F/momo.db\$x\"; " +
+                    "else rm -f \"\$F/momo.db\$x\"; fi; " +
+                    "done; " +
+                    "fi; true"
             )
-        } else if (momoPath.startsWith("http://") || momoPath.startsWith("https://")) {
-            val srcMarker = File(context.filesDir, "cover_momo.src")
-            val targetCover = File(context.filesDir, "cover_momo.jpg")
-            val cachedUrl = runCatching { srcMarker.takeIf { it.isFile }?.readText()?.trim().orEmpty() }.getOrDefault("")
-            if (cachedUrl != momoPath || targetCover.length() == 0L) {
-                runCatching {
-                    val bytes = kotlinx.coroutines.runBlocking {
-                        NetworkUtil.httpGetBytesBounded(momoPath, deadlineMs = 15_000L, maxBytes = 6 * 1024 * 1024, accept = "image/*")
-                    }
-                    if (bytes.isNotEmpty()) {
-                        val tmp = File(context.filesDir, "cover_momo.tmp")
-                        FileOutputStream(tmp).use { it.write(bytes) }
-                        tmp.renameTo(targetCover)
-                        srcMarker.writeText(momoPath)
+            ReadingStandbyRenderer.pickCover(context)
+            val momoPathFile = File(context.filesDir, "momo_cover_path")
+            val momoPath = runCatching { momoPathFile.takeIf { it.isFile }?.readText()?.trim().orEmpty() }.getOrDefault("")
+            if (momoPath.startsWith("/")) {
+                if (isSafeLocalCoverPath(momoPath)) {
+                    val qMomoPath = shellQuote(momoPath)
+                    su(
+                        "F=$qFilesDir; own=\$(stat -c %u:%g \"\$F\"); " +
+                            "if [ -f $qMomoPath ] && [ ! -L $qMomoPath ] && [ -s $qMomoPath ]; then " +
+                            "cp $qMomoPath \"\$F/cover_momo.tmp\" && mv \"\$F/cover_momo.tmp\" \"\$F/cover_momo.jpg\" && chown \"\$own\" \"\$F/cover_momo.jpg\" && chmod 600 \"\$F/cover_momo.jpg\"; " +
+                            "fi; true"
+                    )
+                }
+                null
+            } else if (momoPath.startsWith("https://", ignoreCase = true)) {
+                val srcMarker = File(context.filesDir, "cover_momo.src")
+                val targetCover = File(context.filesDir, "cover_momo.jpg")
+                val cachedUrl = runCatching { srcMarker.takeIf { it.isFile }?.readText()?.trim().orEmpty() }.getOrDefault("")
+                if (cachedUrl != momoPath || targetCover.length() == 0L) momoPath else null
+            } else {
+                null
+            }
+        }
+
+        if (remoteUrlToFetch != null) {
+            val bytes = runCatching { fetchSafeRemoteCoverBytes(remoteUrlToFetch) }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                synchronized(standbyLock) {
+                    val momoPathFile = File(context.filesDir, "momo_cover_path")
+                    val latestRequested = runCatching { momoPathFile.takeIf { it.isFile }?.readText()?.trim().orEmpty() }.getOrDefault("")
+                    if (latestRequested == remoteUrlToFetch) {
+                        val srcMarker = File(context.filesDir, "cover_momo.src")
+                        val targetCover = File(context.filesDir, "cover_momo.jpg")
+                        val tmp = File.createTempFile("cover_momo_", ".tmp", context.filesDir)
+                        try {
+                            FileOutputStream(tmp).use { it.write(bytes) }
+                            if (!tmp.renameTo(targetCover)) {
+                                tmp.copyTo(targetCover, overwrite = true)
+                                tmp.delete()
+                            }
+                            srcMarker.writeText(remoteUrlToFetch)
+                        } catch (_: Exception) {
+                            tmp.delete()
+                        }
                     }
                 }
             }
         }
-        return ReadingStandbyRenderer.hasCover(context)
+        return synchronized(standbyLock) { ReadingStandbyRenderer.hasCover(context) }
     }
 
     private fun copyTweaksAssets(context: Context): String {

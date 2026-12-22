@@ -284,11 +284,9 @@ class DashboardActivity : ComponentActivity() {
 
     private fun syncReadingAndStandbyInBackground() {
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastStandbySyncMs < 120_000L) return
-        lastStandbySyncMs = nowMs
+        if (standbySyncJob?.isActive == true || nowMs - lastStandbySyncMs < 120_000L) return
         val appCtx = applicationContext
         val activePanel = resolvedPanel
-        standbySyncJob?.cancel()
         standbySyncJob = scope.launch(Dispatchers.IO) {
             if (LocalReadingStats.hasUsageAccess(appCtx)) {
                 LocalReadingStats.syncToHaPrefs(appCtx)
@@ -300,8 +298,9 @@ class DashboardActivity : ComponentActivity() {
                 if (style == "cover") {
                     RootTweaks.syncLatestBookCover(appCtx)
                 }
-                RootTweaks.applyRenderedStandbyToSystem(appCtx, activePanel)
+                RootTweaks.applyRenderedStandbyToSystem(appCtx, activePanel, requireDashActive = true)
             }
+            lastStandbySyncMs = System.currentTimeMillis()
         }
     }
 

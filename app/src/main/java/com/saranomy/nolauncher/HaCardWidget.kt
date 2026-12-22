@@ -17,23 +17,46 @@ import android.widget.RemoteViews
 class HaCardWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (ACTION_HA_CARD == intent.action) {
-            val edit = context.getSharedPreferences("hacard", Context.MODE_PRIVATE).edit()
-            for (key in arrayOf("title", "body", "time", "weather", "battery", "holiday", "r7", "r30", "message", "next")) {
-                if (intent.hasExtra(key)) {
-                    edit.putString(key, intent.getStringExtra(key))
-                }
-            }
-            if (intent.hasExtra("streak")) edit.putInt("streak", intent.getIntExtra("streak", 0))
-            if (intent.hasExtra("cap")) edit.putInt("cap", intent.getIntExtra("cap", 100))
-            edit.commit()
+            val pending = goAsync()
+            val appCtx = context.applicationContext
+            val extras = intent.extras
+            Thread {
+                try {
+                    val edit = appCtx.getSharedPreferences("hacard", Context.MODE_PRIVATE).edit()
+                    for (key in arrayOf("title", "body", "time", "weather", "battery", "holiday", "message", "next")) {
+                        if (extras?.containsKey(key) == true) {
+                            edit.putString(key, extras.getString(key))
+                        }
+                    }
+                    if (extras?.containsKey("cap") == true) {
+                        edit.putInt("cap", extras.getInt("cap", 100))
+                    }
+                    edit.commit()
 
-            if (intent.getBooleanExtra("standby", false)) {
-                val panelType = DevicePanelPrefs(context).resolveActivePanel()
-                runCatching { ReadingStandbyRenderer.render(context, panelType) }
-            }
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, HaCardWidget::class.java))
-            onUpdate(context, mgr, ids)
+                    // Keep the launcher's actual scheduled alarm time when stand mode has a pending alarm
+                    val dashMode = RootTweaks.getDashMode(appCtx)
+                    if (dashMode > 0) {
+                        RootTweaks.updateNextRefreshLabel(appCtx, dashMode)
+                    }
+
+                    // Merge HA reading history by calendar date with local UsageStats rather than clobbering
+                    val haR30 = if (extras?.containsKey("r30") == true) extras.getString("r30") else null
+                    val haR7 = if (extras?.containsKey("r7") == true) extras.getString("r7") else null
+                    val haStreak = if (extras?.containsKey("streak") == true) extras.getInt("streak", 0) else null
+                    val haDate = if (extras?.containsKey("r30_date") == true) extras.getString("r30_date") else null
+                    LocalReadingStats.mergeIncomingHaReading(appCtx, haR30, haR7, haStreak, haDate)
+
+                    if (extras?.getBoolean("standby", false) == true) {
+                        val panelType = DevicePanelPrefs(appCtx).resolveActivePanel()
+                        synchronized(RootTweaks.standbyLock) {
+                            runCatching { ReadingStandbyRenderer.render(appCtx, panelType) }
+                        }
+                    }
+                    notifyAllWidgets(appCtx)
+                } finally {
+                    pending.finish()
+                }
+            }.start()
             return
         }
         super.onReceive(context, intent)
