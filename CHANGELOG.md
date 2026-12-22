@@ -3,6 +3,29 @@
 All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019/molauncher`) will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-22
+
+### Added & Improved
+- **免 Home Assistant 本機閱讀統計與動態待機增強（`LocalReadingStats.kt`、`DashboardActivity.kt`、`ReadingStandbyRenderer.kt`、`EinkTuningDialogs.kt`、`AndroidManifest.xml`、`03_install_apps.sh`）**：
+  - 新增 `LocalReadingStats`（宣告 `PACKAGE_USAGE_STATS` 並於 `03_install_apps.sh` 自動授權 `GET_USAGE_STATS`），免架設 HA 即可直接統計 HyRead／KOReader／讀墨／台灣雲端書庫／iLib／Readest／Kindle／momoBOOK／BooxReader／Kobo／Moon+ Reader 近 30 天閱讀時間與連續天數，並與 HA 紀錄按日曆日期合併、保留超過 30 天的有效 HA 連續天數，且不漏計超過 30 分鐘的連續閱讀與跨午夜分段。
+  - `ReadingStandbyRenderer` 同步套用桌面自選字體（系統黑體／粉圓圓體／芫荽手寫＋`JetBrains Mono` 數字，透過 `resolveNativeAppTypeface` 快取並遵守 `EINK_DESIGN.md` 不對單字重 CJK 套用假粗體）；無 HA 狀態卡時自動加大 7 日閱讀長條圖高度；書封模式補齊 `resolveBattery()` 電量顯示。
+  - `EinkTuningDialogs`「無線傳書 · 閱讀統計 · HA 動態待機」新增「**立架 15 / 30 / 60 分**」、未插電定時重畫開關（`dash_always`）、「**立即重畫並預覽動態待機圖**」視窗，以及一鍵授權本機閱讀統計按鈕；`DashboardActivity.onResume()` 於背景節流同步閱讀統計與待機圖；放大 `ha_card_widget.xml` 字級（`19sp`/`18sp`/`15sp`）。
+- **新增 Home Assistant 一鍵部署腳本與補齊文件（`momobook/scripts/setup_ha_bridge.sh`、`momobook/ha/README.md`、`momobook/ha/examples.yaml`）**：
+  - 新增 `setup_ha_bridge.sh` 自動編譯 `hapost.dex`、透過 `urllib.parse` 支援 IPv6 與各式 `https://` 網址、顯示 TLS 憑證主旨與 SHA-256 指紋供確認（亦支援 `--pin <64-hex>`）、以 root-only `chmod 600` 串流寫入與原子切換憑證檔案（不經 `/data/local/tmp/`）、支援 `--card` 與 `--dash 0|15|30|60`。
+  - 補齊 `momobook/ha/README.md` 完整 `card` 四欄語法、警示門檻、留言說明與 **Calibre-Web ＋ KOReader OPDS** 家裡書庫設定教學，以及 `momobook/ha/examples.yaml` 晚間未達標提醒自動化與 HA 儀表板 Entities 卡片 YAML。
+- **補齊 `EinkTuningAndEpubTest.kt` 回歸測試**：
+  - 新增 `ReadingStatsRules` 跨日對齊（防昨日數據移入今日）、跨午夜連續閱讀分段、`resolveEffectiveStreak` / `overlayR7OntoHaR30` 與 `RootTweaks.shellQuote` / 本地封面白名單 / HTTPS 公網 URL 檢查單元測試。
+
+### Fixed
+- **修復 `momobook-tune` 整合斷層並完成三輪多引擎（`codex` / `omp` / `opencode`）Code Review 加固**：
+  - **修復 HA 廣播元件名稱錯誤（P0）**：`momobook/ha/ha-report.sh` 修正 `-n "$PKG/.HaCardWidget"` 與 `/.DashAlarmReceiver` 為完整類別路徑 `$PKG/com.saranomy.nolauncher.HaCardWidget` 與 `$PKG/com.saranomy.nolauncher.DashAlarmReceiver`，並於廣播帶入以同一個 `now` 產出的 `r30_date`。
+  - **補齊獨立立架模式、目標刷新與書封同步**：`DashAlarmReceiver` 補齊無 `ha-report.sh` 時之 `KEYCODE_WAKEUP`／`KEYCODE_SLEEP` 螢幕重刷、實際排程時間 `next_trigger_ms` 頁尾顯示、`ACTION_SET` 同步 `root_tweaks.dash`，並於 `probeDeviceState()` 偵測到切回靜態圖庫時取消殘留鬧鐘；修復 `HaCardWidget.notifyAllWidgets()` 切換閱讀目標後即時刷新；修正 `momotune.sh fast on` 不再乾等開機用 `sleep 15`。
+  - **並發鎖、安全性與穩定性加固**：以 `RootTweaks.standbyLock` 序列化待機圖寫入與封面同步（遠端 HTTPS 下載移出鎖外並採單次 DNS 解析釘選公網 IP 防 Rebinding／Redirect SSRF）；`syncLatestBookCover()` 與 `ReadingStandbyRenderer` 補齊 shell 參數引號跳脫、安全本機路徑白名單、`SQLiteDatabase.OPEN_READONLY`（含 `-wal`/`-shm` 同步）、唯一暫存檔原子寫入、`inSampleSize` 封面解碼與 `try/finally` 回收；`HaCardWidget.onReceive()` 改為 `goAsync()` 避免主執行緒 ANR；`setDashMode()` 渲染失敗時自動回滾、`setDashAlways()` 正確回傳 `su` 結果並雙向同步狀態；清除預覽圖參考替代立即 `recycle()` 避免 Compose 繪製競態崩潰。
+
+### Docs
+- **更新 `README.md` Threads 社群熱議與實機見證**：
+  - 新增「**社群熱議與實機見證（Threads 近 6 萬瀏覽！）**」區塊，收錄原始分享貼文（突破 5.9 萬次瀏覽）與 4 則社群使用者真實見證連結，並更新功能清單與腳本目錄。
+
 ## 2026-12-21
 
 ### Added & Improved
