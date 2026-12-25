@@ -3,6 +3,20 @@
 All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019/molauncher`) will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-25
+
+### Added & Improved
+- **整合 `thomson1973/eink-board` 活版與 E-Ink 圖像實戰精華（`EinkImageProcessor.kt`、`EinkBarcodeEngine.kt`、`StandbyGallery.kt`、`ReadingStandbyRenderer.kt`、`WirelessTransferService.kt`、`EinkTuningDialogs.kt`、`RootTweaks.kt`、`DashAlarmReceiver.kt`、`prepare_eink_standby.py`）**：
+  - **1-bit Atkinson 抖動與白底吸白融合（`whiteClip`）**：於 `EinkImageProcessor`（與 Python `prepare_eink_standby.py --mode atkinson`）新增 `atkinsonDitherPixels`（6/8 誤差擴散）與 `grayscale16DitherPixels`（16 階 Floyd-Steinberg），黑白面板 `StandbyGallery` 可切換 `16 階灰階` / `Atkinson 1-bit` 與「白底吸白」融合插畫（彩色 Kaleido 3 面板持續保留 R3 亮度層配方）。
+  - **零依賴像素對齊條碼引擎（`EinkBarcodeEngine`）**：純 Kotlin 實作台灣財政部手機載具條碼（Code 39 無檢查碼，`/` 開頭 8 碼）、Code 128 與 ISO/IEC 18004 QR Code，嚴格鎖定整數實體像素避免 E-Ink 反鋸齒模糊，支援顯示於待機頁尾與校準卡。
+  - **活版書摘／專注任務／圖庫輪播／實機校準卡與 KOReader 劃線讀取**：擴充 `ReadingStandbyRenderer` 支援 `excerpt`（活版四角／切角／雙細框、黃金比例重心，並可透過 `KoreaderHighlightParser` 自動抓取最新 KOReader `.sdr/metadata.*.lua` 劃線）、`focus`（專注任務與 Memo 清單）、`deck`（輪播圖庫）與 `calibration`（字級／反白滲墨／16 灰階／Atkinson／線寬／條碼測試卡），並依裝置實際面板解析度動態縮放。
+  - **圖庫輪播組（Deck）與首次原圖冪等備份還原**：`StandbyGallery` 新增輪播組勾選、`輪播下一張`、首次覆寫 `/data/mogu/1315464001.png` 前自動備份 `/sdcard/Wallpaper/standby_backup_orig.png` 及一鍵「還原原廠」。
+  - **區網無線網頁升級為「E-Ink 待機印刷台」**：`WirelessTransferService` 維持 4 碼 PIN 驗證與傳書／轉 EPUB，新增 `/standby-upload`（手機／電腦傳圖直轉 E-Ink 圖庫）、`/standby-card`（遠端編輯書摘／專注待辦／手機載具條碼）與 `/standby-preview.png` 即時預覽。
+- **新增主題 4《雙欄閱讀工作台》與主題 5《分類書櫃桌布》（`HomeTheme.kt`、`LauncherWorkspaceModels.kt`、`WorkstationHome.kt`、`BookshelfWallpaperHome.kt`、`DashboardActivity.kt`、`Theme888Dialogs.kt`）**：
+  - **主題 4 · 雙欄閱讀工作台（`ID_WORKSTATION`）**：頂部雙欄日期氣象、左側 AppWidget／備援本月小月曆、右側便利貼 Memo（`+新增`／完成劃線／長按刪除）與「繼續閱讀」3 本最近書封、音樂媒體鍵控（`上一首 / 播放 / 下一首`）、5 顆系統快捷方塊（音量／冷光／Wi-Fi／藍牙／設定）與底部 4×3 常用應用（最多 12 個，獨立儲存不影響主題 1）。
+  - **主題 5 · 分類書櫃桌布（`ID_BOOKSHELF`）**：大時鐘搭配國定假日膠囊與右側電量氣象、5 顆快捷膠囊（彩色或全刷切換／主題切換／書櫃／記憶體整理／電源休眠）、自動分類「閱讀書庫」「設定與工具」「最近使用」，並支援將待機圖庫作為柔白半透明背景（可於桌面設定開關）。
+- **補齊單元測試（`EinkStudioAndThemeTest.kt`、`HomeTheme888Test.kt`）**：涵蓋 Atkinson／16 階抖動、`whiteClip`、Code 39／Code 128／QR 編碼、KOReader Lua 劃線解析、Memo JSON、書櫃分類與主題 4/5 註冊驗證。
+
 ## 2026-12-22
 
 ### Added & Improved

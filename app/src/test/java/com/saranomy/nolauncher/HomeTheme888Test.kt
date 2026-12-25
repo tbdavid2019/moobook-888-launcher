@@ -18,6 +18,14 @@ class HomeTheme888Test {
         assertEquals(3, roc.order)
         assertFalse(roc.defaultFullscreen)
 
+        val ws = HomeThemeRegistry.resolve(HomeThemeRegistry.ID_WORKSTATION)
+        assertEquals(4, ws.order)
+        assertFalse(ws.defaultFullscreen)
+
+        val bs = HomeThemeRegistry.resolve(HomeThemeRegistry.ID_BOOKSHELF)
+        assertEquals(5, bs.order)
+        assertFalse(bs.defaultFullscreen)
+
         assertFalse(HomeThemeRegistry.resolve(HomeThemeRegistry.ID_CLASSIC).defaultFullscreen)
     }
 

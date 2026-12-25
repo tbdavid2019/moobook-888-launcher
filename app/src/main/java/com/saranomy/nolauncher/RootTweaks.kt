@@ -502,13 +502,13 @@ object RootTweaks {
             "fi"
     )
 
+    fun sleepScreen(): Boolean = su("input keyevent KEYCODE_SLEEP")
+
     fun syncHyreadCoverIfPresent(context: Context): Boolean = syncLatestBookCover(context)
 
     /**
-     * Syncs both HyRead's latest cover (preserving HIBERNATE_PIC.xml mtime) and momoBOOK Reader's
-     * Room DB (`mybook-room.db` + `-wal`/`-shm`) plus its cover image so cover mode works standalone
-     * without requiring `ha-report.sh`. Remote HTTPS cover fetches run OUTSIDE [standbyLock] so
-     * slow networks never block unrelated standby/mode actions.
+     * Syncs HyRead's latest cover, momoBOOK Reader's Room DB (`mybook-room.db`) + cover, and
+     * newest KOReader highlight file (`metadata.*.lua`) for standby cover & excerpt modes.
      */
     fun syncLatestBookCover(context: Context): Boolean {
         val remoteUrlToFetch: String? = synchronized(standbyLock) {
@@ -527,6 +527,10 @@ object RootTweaks {
                     "if [ -f \"\$db\$x\" ]; then cp \"\$db\$x\" \"\$F/momo.db\$x.tmp\" && mv \"\$F/momo.db\$x.tmp\" \"\$F/momo.db\$x\" && chown \"\$own\" \"\$F/momo.db\$x\" && chmod 600 \"\$F/momo.db\$x\"; " +
                     "else rm -f \"\$F/momo.db\$x\"; fi; " +
                     "done; " +
+                    "fi; " +
+                    "klua=\$(ls -t /sdcard/Books/*.sdr/metadata.*.lua /sdcard/*.sdr/metadata.*.lua /sdcard/Download/*.sdr/metadata.*.lua 2>/dev/null | head -n 1); " +
+                    "if [ -n \"\$klua\" ] && [ -f \"\$klua\" ]; then " +
+                    "cp \"\$klua\" \"\$F/koreader_latest.tmp\" && mv \"\$F/koreader_latest.tmp\" \"\$F/koreader_latest.lua\" && chown \"\$own\" \"\$F/koreader_latest.lua\" && chmod 600 \"\$F/koreader_latest.lua\"; " +
                     "fi; true"
             )
             ReadingStandbyRenderer.pickCover(context)

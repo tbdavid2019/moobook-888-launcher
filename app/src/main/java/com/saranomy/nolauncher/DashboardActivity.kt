@@ -2,15 +2,18 @@
 package com.saranomy.nolauncher
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.*
 import android.icu.util.ChineseCalendar
 import android.icu.util.TimeZone as IcuTimeZone
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.*
 import android.provider.Settings
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -28,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -102,6 +106,7 @@ class DashboardActivity : ComponentActivity() {
     private val deskWidget by lazy { DeskWidget(this) }
     private val prefs by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
     private val themePrefs by lazy { HomeThemePrefs(this) }
+    private val bookshelfPrefs by lazy { BookshelfPrefs(this) }
     private val panelPrefs by lazy { DevicePanelPrefs(this) }
     private val rocCalendarRepo by lazy { RocCalendarRepository(this) }
     private val standbyGalleryRepo by lazy {
@@ -127,6 +132,12 @@ class DashboardActivity : ComponentActivity() {
     private var chooseProphetSlots by mutableStateOf(false)
     private var editingProphetToken by mutableStateOf<String?>(null)
     private var favorites by mutableStateOf(emptyList<String>())
+    private var wsFavorites by mutableStateOf(emptyList<String>())
+    private var wsMemos by mutableStateOf(emptyList<MemoItem>())
+    private var wsRecentBooks by mutableStateOf(emptyList<RecentBookUi>())
+    private var bsWallpaperEnabled by mutableStateOf(true)
+    private var bsWallpaperBitmap by mutableStateOf<ImageBitmap?>(null)
+    private var bsRecentPkgs by mutableStateOf(emptyList<String>())
     private var activeThemeId by mutableStateOf(HomeThemeRegistry.ID_CLASSIC)
     private var fontChoice by mutableStateOf(AppFontChoice.SYSTEM)
     private var fullscreenEnabled by mutableStateOf(false)
@@ -147,6 +158,7 @@ class DashboardActivity : ComponentActivity() {
     private val rocGeneration = mutableMapOf<Int, Long>()
     private val rocLastAttempt = mutableMapOf<Int, Long>()
     private val maxClassicFavorites = 9
+    private val maxWorkstationFavorites = 12
     private val defaultFavorites = listOf("org.koreader.launcher", "com.bilingify.readest", "com.moan.momoeinkreader", "com.android.settings")
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -194,6 +206,10 @@ class DashboardActivity : ComponentActivity() {
             }
         }
         favorites = prefs.getString("favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: defaultFavorites
+        wsFavorites = prefs.getString("ws_favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: favorites
+        wsMemos = WorkstationStore.loadMemos(this)
+        bsWallpaperEnabled = bookshelfPrefs.wallpaperEnabled
+        bsRecentPkgs = bookshelfPrefs.queryRecentPackages(this, packageName)
         activeThemeId = themePrefs.activeThemeId
         fontChoice = themePrefs.fontChoice
         fullscreenEnabled = themePrefs.isFullscreen(HomeThemeRegistry.resolve(activeThemeId))
@@ -324,7 +340,28 @@ class DashboardActivity : ComponentActivity() {
         }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
         refreshAppsInventory()
+        refreshWorkspaceAndBookshelfData()
         syncReadingAndStandbyInBackground()
+    }
+
+    private fun refreshWorkspaceAndBookshelfData() {
+        val appCtx = applicationContext
+        val installedPkgs = apps.mapTo(HashSet()) { it.packageName }
+        scope.launch {
+            val (books, wallBmp, recentPkgs) = withContext(Dispatchers.IO) {
+                val loadedBooks = WorkstationStore.loadRecentBooks(appCtx, installedPkgs)
+                val wallItem = standbyGalleryRepo.findItemById(standbyGalleryRepo.activeId)
+                    ?: standbyGalleryRepo.listItems().firstOrNull()
+                val wall = if (bsWallpaperEnabled && wallItem != null) {
+                    standbyGalleryRepo.loadThumbnail(wallItem, maxWidth = 900)?.asImageBitmap()
+                } else null
+                val recents = bookshelfPrefs.queryRecentPackages(appCtx, packageName)
+                Triple(loadedBooks, wall, recents)
+            }
+            wsRecentBooks = books
+            bsWallpaperBitmap = wallBmp
+            bsRecentPkgs = recentPkgs
+        }
     }
 
     private fun refreshAppsInventory() {
@@ -356,6 +393,7 @@ class DashboardActivity : ComponentActivity() {
                 themePrefs.saveProphetSlots(seeded)
                 prophetSlots = seeded
             }
+            refreshWorkspaceAndBookshelfData()
         }
     }
 
@@ -412,12 +450,97 @@ class DashboardActivity : ComponentActivity() {
     private fun openApp(pkg: String) {
         val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) { message("尚未安裝這個應用程式。"); return }
+        bookshelfPrefs.recordLaunch(pkg)
+        bsRecentPkgs = bookshelfPrefs.queryRecentPackages(this, packageName)
         try { startActivity(intent) } catch (_: Exception) { message("暫時無法開啟應用程式。") }
     }
 
     private fun openDateSettings() {
         try { startActivity(Intent(Settings.ACTION_DATE_SETTINGS)) }
         catch (_: Exception) { openApp("com.android.settings") }
+    }
+
+    private fun dispatchMediaKey(keyCode: Int) {
+        val am = getSystemService(AudioManager::class.java) ?: return
+        val nowMs = SystemClock.uptimeMillis()
+        am.dispatchMediaKeyEvent(KeyEvent(nowMs, nowMs, KeyEvent.ACTION_DOWN, keyCode, 0))
+        am.dispatchMediaKeyEvent(KeyEvent(nowMs, nowMs, KeyEvent.ACTION_UP, keyCode, 0))
+    }
+
+    private fun openVolumePanel() {
+        val am = getSystemService(AudioManager::class.java)
+        if (am != null) {
+            runCatching {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+                return
+            }
+        }
+        runCatching { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+    }
+
+    private fun openWifiQuick() {
+        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+        runCatching { startActivity(Intent(action)) }.onFailure {
+            runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        }
+    }
+
+    private fun openBluetoothQuick() {
+        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }.onFailure {
+            openApp("com.android.settings")
+        }
+    }
+
+    private fun openDisplayQuick() {
+        runCatching { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }.onFailure {
+            openApp("com.android.settings")
+        }
+    }
+
+    private fun trimMemoryAndNotify() {
+        Runtime.getRuntime().gc()
+        val am = getSystemService(ActivityManager::class.java)
+        val info = ActivityManager.MemoryInfo()
+        if (am != null) {
+            am.getMemoryInfo(info)
+            val availMb = info.availMem / (1024L * 1024L)
+            val totalMb = info.totalMem / (1024L * 1024L)
+            message("已整理記憶體（可用 $availMb / $totalMb MB）")
+        } else {
+            message("已整理暫存記憶體")
+        }
+    }
+
+    private fun toggleBookshelfDisplayMode() {
+        if (resolvedPanel == PanelType.COLOR) {
+            val cur = EinkController.readColorSettings()
+            val boost = cur.saturation < 88
+            val ok = if (boost) {
+                EinkController.setColorParam("persist.sys.mogu.color_saturation", 90) &&
+                    EinkController.setColorParam("persist.sys.mogu.color_luminance", 62) &&
+                    EinkController.setColorParam("persist.sys.mogu.color_depth", 75)
+            } else {
+                EinkController.resetColorDefaults()
+            }
+            message(
+                if (ok) (if (boost) "已切換彩色閱讀增豔模式" else "已切回彩色原廠模式")
+                else "彩色切換失敗（非墨案系統環境）"
+            )
+        } else {
+            if (!EinkController.fullRefresh()) {
+                message("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
+            }
+        }
+    }
+
+    private fun sleepDeviceOrOpenGallery() {
+        scope.launch {
+            val slept = withContext(Dispatchers.IO) { RootTweaks.sleepScreen() }
+            if (!slept) {
+                message("未取得 Root 休眠權限，改開啟待機預覽圖庫")
+                showStandbyGallery = true
+            }
+        }
     }
 
     private fun bindWidget(info: AppWidgetProviderInfo) {
@@ -684,6 +807,139 @@ class DashboardActivity : ComponentActivity() {
                     onEditFavorites = { chooseApps = true }
                 )
             }
+            HomeThemeRegistry.ID_WORKSTATION -> {
+                val lunar = remember(today, now.zone) { formatLunarDate(now) }
+                val tzChip = remember(now.zone, now.offset) { formatTimezoneChip(now) }
+                val chosenWs = remember(wsFavorites, apps) {
+                    wsFavorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(maxWorkstationFavorites)
+                }
+                val info = remember(widgetId, widgetRefresh) { deskWidget.info() }
+                val hostView = remember(widgetId, widgetRefresh, info) {
+                    if (widgetId >= 0 && info != null) deskWidget.view(info) else null
+                }
+                val widgetLabel = info?.let { "${deskWidget.appLabel(it)} · ${deskWidget.widgetLabel(it)}" }
+                val widgetContent: (@Composable () -> Unit)? = if (widgetId >= 0 && info != null && hostView != null) {
+                    {
+                        key(widgetId, widgetRefresh) {
+                            AndroidView(
+                                factory = {
+                                    hostView.apply {
+                                        setPadding(0, 0, 0, 0)
+                                        addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                                            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                                                val density = resources.displayMetrics.density
+                                                val w = ((right - left) / density).toInt().coerceAtLeast(1)
+                                                val h = ((bottom - top) / density).toInt().coerceAtLeast(1)
+                                                updateAppWidgetSize(null, w, h, w, h)
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                } else null
+                WorkstationHome(
+                    now = now,
+                    lunarText = lunar,
+                    tzChip = tzChip,
+                    rocStatus = todayRocStatus,
+                    batteryPct = batteryPct,
+                    batteryCharging = batteryCharging,
+                    wifiConnected = wifiConnected,
+                    weatherCoordinator = weatherCoordinator,
+                    weatherRepository = weatherRepository,
+                    widgetContent = widgetContent,
+                    widgetLabel = widgetLabel,
+                    memos = wsMemos,
+                    recentBooks = wsRecentBooks,
+                    favoriteApps = chosenWs,
+                    grayscaleIcons = grayscaleIcons,
+                    onOpenDateSettings = ::openDateSettings,
+                    onOpenThemeSettings = { showThemeSettings = true },
+                    onFullRefresh = {
+                        if (!EinkController.fullRefresh()) {
+                            message("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
+                        }
+                    },
+                    onRefreshAll = {
+                        now = ZonedDateTime.now()
+                        refreshDeviceStatus()
+                        weatherCoordinator.refreshIfNeeded(force = true)
+                        widgetRefresh++
+                        ensureRocYearLoaded(now.year, force = true)
+                        refreshWorkspaceAndBookshelfData()
+                    },
+                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
+                    onPickWidget = { chooseWidget = true },
+                    onRemoveWidget = { deskWidget.remove(userInitiated = true); widgetId = -1 },
+                    onAddMemo = { text ->
+                        val next = listOf(MemoItem("m_${System.currentTimeMillis()}", text, false, System.currentTimeMillis())) + wsMemos
+                        wsMemos = next
+                        WorkstationStore.saveMemos(this@DashboardActivity, next)
+                    },
+                    onToggleMemo = { id ->
+                        val next = wsMemos.map { if (it.id == id) it.copy(done = !it.done) else it }
+                        wsMemos = next
+                        WorkstationStore.saveMemos(this@DashboardActivity, next)
+                    },
+                    onDeleteMemo = { id ->
+                        val next = wsMemos.filterNot { it.id == id }
+                        wsMemos = next
+                        WorkstationStore.saveMemos(this@DashboardActivity, next)
+                    },
+                    onRefreshBooks = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { RootTweaks.syncLatestBookCover(this@DashboardActivity) }
+                            refreshWorkspaceAndBookshelfData()
+                        }
+                    },
+                    onOpenBookApp = ::openApp,
+                    onMediaPrev = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) },
+                    onMediaPlayPause = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
+                    onMediaNext = { dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) },
+                    onQuickVolume = ::openVolumePanel,
+                    onQuickFrontlight = ::openDisplayQuick,
+                    onQuickWifi = ::openWifiQuick,
+                    onQuickBluetooth = ::openBluetoothQuick,
+                    onQuickSettings = { openApp("com.android.settings") },
+                    onLaunchApp = ::openApp,
+                    onEditFavorites = { chooseApps = true }
+                )
+            }
+            HomeThemeRegistry.ID_BOOKSHELF -> {
+                val classified = remember(apps, bsRecentPkgs) {
+                    BookshelfRules.classify(
+                        allApps = apps,
+                        recentPackages = bsRecentPkgs,
+                        pkgOf = { it.packageName },
+                        labelOf = { it.label }
+                    )
+                }
+                BookshelfWallpaperHome(
+                    now = now,
+                    rocStatus = todayRocStatus,
+                    batteryPct = batteryPct,
+                    batteryCharging = batteryCharging,
+                    weatherCoordinator = weatherCoordinator,
+                    weatherRepository = weatherRepository,
+                    readingApps = classified.reading,
+                    toolApps = classified.tools,
+                    recentApps = classified.recent,
+                    wallpaperBitmap = bsWallpaperBitmap,
+                    wallpaperEnabled = bsWallpaperEnabled,
+                    isColorPanel = resolvedPanel == PanelType.COLOR,
+                    grayscaleIcons = grayscaleIcons,
+                    onOpenDateSettings = ::openDateSettings,
+                    onToggleDisplayMode = ::toggleBookshelfDisplayMode,
+                    onOpenThemeSettings = { showThemeSettings = true },
+                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
+                    onCleanMemory = ::trimMemoryAndNotify,
+                    onPowerSleep = ::sleepDeviceOrOpenGallery,
+                    onLaunchApp = ::openApp
+                )
+            }
             else -> {
                 Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
                     val classicModifier = if (fullscreenEnabled) {
@@ -721,6 +977,7 @@ class DashboardActivity : ComponentActivity() {
                 grayscaleIcons = grayscaleIcons,
                 prophetUseLineArt = prophetUseLineArt,
                 prophetSlotCount = slotUiList.size,
+                bookshelfWallpaperEnabled = bsWallpaperEnabled,
                 onSelectTheme = ::selectTheme,
                 onSelectFontChoice = { choice ->
                     fontChoice = choice
@@ -737,6 +994,11 @@ class DashboardActivity : ComponentActivity() {
                 onToggleProphetLineArt = { enabled ->
                     prophetUseLineArt = enabled
                     themePrefs.prophetUseLineArt = enabled
+                },
+                onToggleBookshelfWallpaper = { enabled ->
+                    bsWallpaperEnabled = enabled
+                    bookshelfPrefs.wallpaperEnabled = enabled
+                    refreshWorkspaceAndBookshelfData()
                 },
                 onOpenProphetPicker = { chooseProphetSlots = true },
                 onOpenClassicFavorites = { chooseApps = true },
@@ -759,7 +1021,10 @@ class DashboardActivity : ComponentActivity() {
                 repository = standbyGalleryRepo,
                 panelType = resolvedPanel,
                 onMessage = ::message,
-                onDismiss = { showStandbyGallery = false }
+                onDismiss = {
+                    showStandbyGallery = false
+                    refreshWorkspaceAndBookshelfData()
+                }
             )
         }
         if (showEinkTuning) {
@@ -1113,8 +1378,12 @@ class DashboardActivity : ComponentActivity() {
     }
 
     @Composable private fun AppPicker() {
-        val initialFavorites = rememberSaveable { favorites.distinct().take(maxClassicFavorites) }
-        var chosen by rememberSaveable { mutableStateOf(initialFavorites) }
+        val isWorkstation = activeThemeId == HomeThemeRegistry.ID_WORKSTATION
+        val maxPick = if (isWorkstation) maxWorkstationFavorites else maxClassicFavorites
+        val initialFavorites = rememberSaveable(isWorkstation) {
+            (if (isWorkstation) wsFavorites else favorites).distinct().take(maxPick)
+        }
+        var chosen by rememberSaveable(isWorkstation) { mutableStateOf(initialFavorites) }
         val installedPkgs = remember(apps) { apps.map { it.packageName }.toSet() }
         val unresolvedSaved = remember(initialFavorites, chosen, installedPkgs, appsLoaded) {
             if (!appsLoaded) emptyList() else (initialFavorites + chosen).distinct().filter { it !in installedPkgs }
@@ -1124,7 +1393,7 @@ class DashboardActivity : ComponentActivity() {
             onDismissRequest = { chooseApps = false },
             title = {
                 Column {
-                    Text("常用應用（最多九個）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isWorkstation) "工作台常用應用（最多十二個）" else "常用應用（最多九個）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     if (!appsLoaded) {
                         Text("正在掃描已安裝應用程式…", fontSize = 14.sp, color = InkTheme.SubInk)
                     }
@@ -1138,8 +1407,13 @@ class DashboardActivity : ComponentActivity() {
                 TextButton(
                     enabled = appsLoaded,
                     onClick = {
-                        favorites = chosen
-                        prefs.edit().putString("favorites", chosen.joinToString("|")).apply()
+                        if (isWorkstation) {
+                            wsFavorites = chosen
+                            prefs.edit().putString("ws_favorites", chosen.joinToString("|")).apply()
+                        } else {
+                            favorites = chosen
+                            prefs.edit().putString("favorites", chosen.joinToString("|")).apply()
+                        }
                         chooseApps = false
                     }
                 ) {
@@ -1196,7 +1470,7 @@ class DashboardActivity : ComponentActivity() {
                                 role = Role.Checkbox,
                                 onValueChange = { yes ->
                                     if (!yes) chosen = chosen - app.packageName
-                                    else if (chosen.size < maxClassicFavorites) chosen = chosen + app.packageName
+                                    else if (chosen.size < maxPick) chosen = chosen + app.packageName
                                     else message("請先取消一個 App，再加入新的。")
                                 }
                             )

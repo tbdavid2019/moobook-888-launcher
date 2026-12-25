@@ -3,6 +3,7 @@ package com.saranomy.nolauncher
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
@@ -31,6 +32,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -763,7 +766,7 @@ fun WirelessAndHaToolsDialog(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChipButton("樣式：儀表板", style != "cover", Modifier.weight(1f)) {
+                ChipButton("樣式：儀表板", style.isEmpty() || style == "dashboard", Modifier.weight(1f)) {
                     haPrefs.edit().putString("style", "").commit()
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
@@ -774,7 +777,7 @@ fun WirelessAndHaToolsDialog(
                     }
                     tick++
                 }
-                ChipButton("樣式：書封（HyRead/momo）", style == "cover", Modifier.weight(1f)) {
+                ChipButton("樣式：書封", style == "cover", Modifier.weight(1f)) {
                     haPrefs.edit().putString("style", "cover").commit()
                     scope.launch {
                         val (hasCover, ok) = withContext(Dispatchers.IO) {
@@ -794,11 +797,51 @@ fun WirelessAndHaToolsDialog(
                     tick++
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("excerpt" to "活版書摘", "focus" to "專注任務", "deck" to "圖庫輪播", "calibration" to "校準測試").forEach { (id, label) ->
+                    ChipButton(label, style == id, Modifier.weight(1f)) {
+                        haPrefs.edit().putString("style", id).commit()
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                LocalReadingStats.syncToHaPrefs(context)
+                                if (id == "excerpt") RootTweaks.syncLatestBookCover(context)
+                                RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                            }
+                            onMessage(if (ok) "已切換並套用「$label」待機卡" else "已切換樣式（預覽可檢視；套用需 Root）")
+                        }
+                        tick++
+                    }
+                }
+            }
+            if (style == "excerpt") {
+                val frameStyle = haPrefs.getString("excerpt_frame", "corners").orEmpty()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("corners" to "四角裁切", "notched" to "古典切角", "double" to "雙細框").forEach { (fid, flabel) ->
+                        ChipButton(flabel, frameStyle == fid, Modifier.weight(1f)) {
+                            haPrefs.edit().putString("excerpt_frame", fid).commit()
+                            tick++
+                        }
+                    }
+                }
+            }
+            StandbyBarcodeEditor(
+                haPrefs = haPrefs,
+                onChanged = {
+                    if (dashMode >= 0) {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                            }
+                        }
+                    }
+                    tick++
+                }
+            )
             ChipButton("立即重畫並預覽動態待機圖", false, Modifier.fillMaxWidth()) {
                 scope.launch {
                     val bmp = withContext(Dispatchers.IO) {
                         LocalReadingStats.syncToHaPrefs(context)
-                        if (style == "cover") RootTweaks.syncLatestBookCover(context)
+                        if (style == "cover" || style == "excerpt") RootTweaks.syncLatestBookCover(context)
                         if (dashMode >= 0) RootTweaks.updateNextRefreshLabel(context, dashMode)
                         val file = synchronized(RootTweaks.standbyLock) {
                             runCatching { ReadingStandbyRenderer.render(context, panelType) }.getOrNull()
@@ -1023,3 +1066,98 @@ private fun RootToggleRow(
         }
     }
 }
+
+@Composable
+private fun StandbyBarcodeEditor(
+    haPrefs: SharedPreferences,
+    onChanged: () -> Unit
+) {
+    val curType = StandbyBarcodeType.resolve(haPrefs.getString("barcode_type", null))
+    var expanded by remember { mutableStateOf(false) }
+    var draft by remember(curType) { mutableStateOf(haPrefs.getString("barcode_value", "").orEmpty()) }
+    val summary = if (curType == StandbyBarcodeType.NONE) {
+        "待機頁尾條碼／QR（未設定）"
+    } else {
+        "待機條碼：${curType.label}（${draft.ifBlank { "未填" }}）"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Color.Black, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                summary,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(if (expanded) "收合" else "設定", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+        }
+        if (expanded) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    StandbyBarcodeType.NONE to "無",
+                    StandbyBarcodeType.TW_CARRIER to "手機載具",
+                    StandbyBarcodeType.CODE128 to "Code128",
+                    StandbyBarcodeType.QR_CODE to "QR"
+                ).forEach { (type, lbl) ->
+                    ChipButton(lbl, curType == type, Modifier.weight(1f)) {
+                        haPrefs.edit().putString("barcode_type", type.id).commit()
+                        onChanged()
+                    }
+                }
+            }
+            if (curType != StandbyBarcodeType.NONE) {
+                val hint = when (curType) {
+                    StandbyBarcodeType.TW_CARRIER -> "輸入 8 碼載具（例如 /ABC123+）"
+                    StandbyBarcodeType.CODE128 -> "輸入英數條碼（如借書證／會員編號）"
+                    StandbyBarcodeType.QR_CODE -> "輸入網址或名片文字"
+                    StandbyBarcodeType.NONE -> ""
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    placeholder = { Text(hint, fontSize = 13.5.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = {
+                        val normalized = if (curType == StandbyBarcodeType.TW_CARRIER) {
+                            EinkBarcodeEngine.normalizeTwCarrier(draft)
+                        } else {
+                            draft.trim()
+                        }
+                        draft = normalized
+                        haPrefs.edit().putString("barcode_value", normalized).commit()
+                        onChanged()
+                    }) {
+                        Text("儲存條碼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    }
+                }
+            }
+        }
+    }
+}
+

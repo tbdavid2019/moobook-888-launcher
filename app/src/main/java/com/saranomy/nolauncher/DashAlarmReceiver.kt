@@ -53,7 +53,7 @@ class DashAlarmReceiver : BroadcastReceiver() {
                             RootTweaks.updateNextRefreshLabel(appCtx, m)
                             val style = appCtx.getSharedPreferences("hacard", Context.MODE_PRIVATE)
                                 .getString("style", "").orEmpty()
-                            if (style == "cover") RootTweaks.syncLatestBookCover(appCtx)
+                            if (style == "cover" || style == "excerpt") RootTweaks.syncLatestBookCover(appCtx)
                             val applied = RootTweaks.applyRenderedStandbyToSystem(
                                 appCtx,
                                 DevicePanelPrefs(appCtx).resolveActivePanel(),
