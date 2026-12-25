@@ -126,6 +126,10 @@ class StandbyGalleryRepository(
         const val TARGET_H = 1680
         private const val META_KEY = "items_v1"
         private const val ACTIVE_KEY = "active_id"
+        private const val DECK_KEY = "deck_ids_v1"
+        private const val DITHER_MODE_KEY = "mono_dither_mode"
+        private const val WHITE_CLIP_KEY = "mono_white_clip"
+        const val ORIGINAL_BACKUP_PATH = "/sdcard/Wallpaper/standby_backup_orig.png"
 
         val BUILT_INS = listOf(
             StandbyItem(
@@ -157,6 +161,60 @@ class StandbyGalleryRepository(
     var activeId: String?
         get() = prefs.getString(ACTIVE_KEY, null)
         private set(value) = prefs.edit().putString(ACTIVE_KEY, value).apply()
+
+    var monoDitherMode: MonoDitherMode
+        get() = MonoDitherMode.resolve(prefs.getString(DITHER_MODE_KEY, null))
+        set(value) = prefs.edit().putString(DITHER_MODE_KEY, value.id).apply()
+
+    var whiteClipEnabled: Boolean
+        get() = prefs.getBoolean(WHITE_CLIP_KEY, true)
+        set(value) = prefs.edit().putBoolean(WHITE_CLIP_KEY, value).apply()
+
+    var deckIds: Set<String>
+        get() {
+            val saved = prefs.getStringSet(DECK_KEY, null)
+            return saved?.toSet() ?: BUILT_INS.map { it.id }.toSet()
+        }
+        set(value) = prefs.edit().putStringSet(DECK_KEY, value.toSet()).apply()
+
+    fun isInDeck(id: String): Boolean = id in deckIds
+
+    fun toggleDeck(id: String): Boolean {
+        val next = deckIds.toMutableSet()
+        val added = if (id in next) {
+            next.remove(id)
+            false
+        } else {
+            next.add(id)
+            true
+        }
+        deckIds = next
+        return added
+    }
+
+    fun nextDeckItem(): StandbyItem? {
+        val all = listItems()
+        if (all.isEmpty()) return null
+        val ids = deckIds
+        val pool = all.filter { it.id in ids }.ifEmpty { all }
+        if (pool.size == 1) return pool.first()
+        val cur = activeId
+        val candidates = pool.filterNot { it.id == cur }.ifEmpty { pool }
+        return candidates.random()
+    }
+
+    fun findItemById(id: String?): StandbyItem? {
+        if (id.isNullOrBlank()) return null
+        return listItems().firstOrNull { it.id == id }
+    }
+
+    fun stageFileForItem(item: StandbyItem): File {
+        val dst = File(context.cacheDir, "standby_stage_${item.id.hashCode()}.png")
+        openBytesStream(item).use { input ->
+            FileOutputStream(dst).use { output -> input.copyTo(output) }
+        }
+        return dst
+    }
 
     fun listItems(): List<StandbyItem> {
         val custom = loadMetadata().filter { item ->
@@ -227,11 +285,40 @@ class StandbyGalleryRepository(
         return item
     }
 
+    fun importCustomImage(
+        rawBytes: ByteArray,
+        title: String,
+        sourceLabel: String = "自訂上傳",
+        ditherModeOverride: MonoDitherMode? = null,
+        whiteClipOverride: Boolean? = null
+    ): StandbyItem {
+        val now = clock()
+        val cleanTitle = title.trim().ifBlank { "自訂待機圖" }
+        val safeName = BingArchiveParser.sanitizeFileName("custom_${now}_${cleanTitle.take(18)}.png")
+        val dst = File(galleryDir, safeName)
+        convertBytesToEinkPng(rawBytes, dst, ditherModeOverride, whiteClipOverride)
+
+        val item = StandbyItem(
+            id = "custom_$now",
+            title = cleanTitle,
+            sourceLabel = sourceLabel,
+            fileName = safeName,
+            isBuiltIn = false,
+            assetPath = null,
+            filePath = dst.absolutePath,
+            createdAt = now
+        )
+        upsertMetadata(item)
+        deckIds = deckIds + item.id
+        return item
+    }
+
     fun deleteItem(item: StandbyItem) {
         if (item.isBuiltIn) return
         item.filePath?.let { runCatching { File(it).delete() } }
         val updated = loadMetadata().filterNot { it.id == item.id }
         saveMetadata(updated)
+        deckIds = deckIds - item.id
     }
 
     fun loadThumbnail(item: StandbyItem, maxWidth: Int = 340): Bitmap? = runCatching {
@@ -242,6 +329,38 @@ class StandbyGalleryRepository(
         val optsDecode = BitmapFactory.Options().apply { inSampleSize = sample }
         openBytesStream(item).use { BitmapFactory.decodeStream(it, null, optsDecode) }
     }.getOrNull()
+
+    suspend fun rotateDeckAndApply(): String {
+        val next = nextDeckItem() ?: throw IOException("圖庫沒有可用的圖片")
+        return applyAsStandby(next)
+    }
+
+    suspend fun restoreOriginalStandby(): String = withContext(Dispatchers.IO) {
+        val suBin = RootTweaks.suBinary()
+            ?: throw IOException("需要 Root 權限才能還原 /data/mogu/1315464001.png")
+        val cmd = buildString {
+            append("[ -f '$ORIGINAL_BACKUP_PATH' ] || { echo '尚未建立原廠備份'; exit 2; }; ")
+            append("OWNER=\$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0) && ")
+            append("cp '$ORIGINAL_BACKUP_PATH' /data/mogu/1315464001.png && ")
+            append("chown \"\$OWNER\" /data/mogu/1315464001.png && ")
+            append("chmod 644 /data/mogu/1315464001.png && ")
+            append("(restorecon /data/mogu/1315464001.png 2>/dev/null || true); ")
+            append("rm -f /data/adb/momobook-ha/dash 2>/dev/null || true; ")
+            append("resetprop -p --delete persist.sys.mogu.wallpaper 2>/dev/null || true; ")
+            append("setprop persist.sys.mogu.wallpaper data/mogu/1315464001.png")
+        }
+        val proc = ProcessBuilder(suBin, "-c", cmd).redirectErrorStream(true).start()
+        val out = proc.inputStream.bufferedReader().readText().trim()
+        val exit = proc.waitFor()
+        if (exit == 0) {
+            context.getSharedPreferences("root_tweaks", Context.MODE_PRIVATE).edit().putInt("dash", -1).apply()
+            context.getSharedPreferences("dash_alarm", Context.MODE_PRIVATE).edit().putInt("minutes", 0).apply()
+            DashAlarmReceiver.schedule(context, 0)
+            activeId = null
+            return@withContext "已從 $ORIGINAL_BACKUP_PATH 還原原廠待機圖！"
+        }
+        throw IOException(out.ifBlank { "還原原廠待機圖失敗（exit=$exit）" })
+    }
 
     suspend fun applyAsStandby(item: StandbyItem): String = withContext(Dispatchers.IO) {
         val stageFile = File(context.cacheDir, "standby_stage.png")
@@ -258,13 +377,16 @@ class StandbyGalleryRepository(
             }
             val cmd = buildString {
                 append("mkdir -p /sdcard/Wallpaper && ")
+                append("if [ -f /data/mogu/1315464001.png ] && [ ! -f '$ORIGINAL_BACKUP_PATH' ]; then ")
+                append("cp /data/mogu/1315464001.png '$ORIGINAL_BACKUP_PATH' && chmod 660 '$ORIGINAL_BACKUP_PATH'; ")
+                append("fi && ")
                 append("cp '${stageFile.absolutePath}' '/sdcard/Wallpaper/$safeName' && ")
                 append("chmod 660 '/sdcard/Wallpaper/$safeName' && ")
                 append("OWNER=\$(stat -c %u:%g /data/mogu/1315464001.png 2>/dev/null || echo 0:0) && ")
                 append("cp '${stageFile.absolutePath}' /data/mogu/1315464001.png && ")
                 append("chown \"\$OWNER\" /data/mogu/1315464001.png && ")
                 append("chmod 644 /data/mogu/1315464001.png && ")
-                append("restorecon /data/mogu/1315464001.png; ")
+                append("(restorecon /data/mogu/1315464001.png 2>/dev/null || true); ")
                 append("rm -f /data/adb/momobook-ha/dash 2>/dev/null || true; ")
                 append("resetprop -p --delete persist.sys.mogu.wallpaper 2>/dev/null || true; ")
                 append("setprop persist.sys.mogu.wallpaper data/mogu/1315464001.png")
@@ -338,7 +460,12 @@ class StandbyGalleryRepository(
         else -> throw IOException("Missing standby image source")
     }
 
-    private fun convertBytesToEinkPng(rawBytes: ByteArray, dst: File) {
+    private fun convertBytesToEinkPng(
+        rawBytes: ByteArray,
+        dst: File,
+        ditherModeOverride: MonoDitherMode? = null,
+        whiteClipOverride: Boolean? = null
+    ) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("無效的圖片格式")
@@ -352,6 +479,7 @@ class StandbyGalleryRepository(
             ?: throw IOException("無法解碼圖片")
 
         val out = Bitmap.createBitmap(TARGET_W, TARGET_H, Bitmap.Config.ARGB_8888)
+        var finalBmp: Bitmap? = null
         try {
             val canvas = Canvas(out)
             canvas.drawColor(android.graphics.Color.WHITE)
@@ -369,13 +497,15 @@ class StandbyGalleryRepository(
                 Rect(0, top, src.width, top + cropH)
             }
             val isColor = panelTypeProvider() == PanelType.COLOR
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                if (!isColor) {
-                    colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                }
-            }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(src, srcRect, Rect(0, 0, TARGET_W, TARGET_H), paint)
-            val finalBmp = if (isColor) EinkImageProcessor.applyKaleido3R3(out) else out
+            finalBmp = if (isColor) {
+                EinkImageProcessor.applyKaleido3R3(out)
+            } else {
+                val mode = ditherModeOverride ?: monoDitherMode
+                val clip = if (whiteClipOverride ?: whiteClipEnabled) 248 else 256
+                EinkImageProcessor.applyMonoDither(out, mode = mode, contrast = 1.06f, whiteClip = clip)
+            }
 
             dst.parentFile?.mkdirs()
             FileOutputStream(dst).use { fos ->
@@ -384,6 +514,9 @@ class StandbyGalleryRepository(
                 }
             }
         } finally {
+            if (finalBmp != null && finalBmp !== out && !finalBmp.isRecycled) {
+                finalBmp.recycle()
+            }
             src.recycle()
             out.recycle()
         }
@@ -445,6 +578,9 @@ fun StandbyGalleryDialog(
     var statusText by remember { mutableStateOf("") }
     var previewId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeId = remember(refreshTick) { repository.activeId }
+    val ditherMode = remember(refreshTick) { repository.monoDitherMode }
+    val whiteClip = remember(refreshTick) { repository.whiteClipEnabled }
+    val deckIds = remember(refreshTick) { repository.deckIds }
 
     LaunchedEffect(refreshTick) {
         items = withContext(Dispatchers.IO) { repository.listItems() }
@@ -453,6 +589,7 @@ fun StandbyGalleryDialog(
     val previewItem = items.firstOrNull { it.id == previewId }
     if (previewItem != null) {
         var fullPreview by remember(previewItem.id) { mutableStateOf<ImageBitmap?>(null) }
+        val inDeck = previewItem.id in deckIds
         LaunchedEffect(previewItem.id) {
             fullPreview = withContext(Dispatchers.IO) {
                 repository.loadThumbnail(previewItem, maxWidth = 640)?.asImageBitmap()
@@ -478,6 +615,16 @@ fun StandbyGalleryDialog(
                     ) {
                         Text("刪除", fontSize = 15.sp, color = Color.Black)
                     }
+                }
+                TextButton(
+                    enabled = busyAction == null,
+                    onClick = {
+                        val added = repository.toggleDeck(previewItem.id)
+                        statusText = if (added) "已加入輪播組" else "已移出輪播組"
+                        refreshTick++
+                    }
+                ) {
+                    Text(if (inDeck) "移出輪播" else "加入輪播", fontSize = 15.sp, color = Color.Black)
                 }
                 TextButton(onClick = { previewId = null }) {
                     Text("返回", fontSize = 15.sp, color = Color.Black)
@@ -540,11 +687,11 @@ fun StandbyGalleryDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("momoBOOK 待機背景圖庫（${items.size} 張）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("momoBOOK 待機背景圖庫（${items.size} 張 · 輪播 ${deckIds.size} 張）", fontSize = 17.5.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (panelType == PanelType.COLOR) "自動套用 1264×1680 彩色 Kaleido 3 R3 配方"
-                    else "自動轉為 1264×1680 E-Ink 灰階格式",
-                    fontSize = 14.sp,
+                    if (panelType == PanelType.COLOR) "自動套用 1264×1680 彩色 Kaleido 3 R3 配方（首次寫入自動備份原圖）"
+                    else "1264×1680 ${ditherMode.label}${if (whiteClip) " · 白底吸白" else ""}（首次寫入自動備份原圖）",
+                    fontSize = 13.5.sp,
                     color = Color(0xFF1A1A1A)
                 )
             }
@@ -553,6 +700,30 @@ fun StandbyGalleryDialog(
             { Text("▼ 向下滑動查看更多圖片", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
         } else null,
         actions = {
+            TextButton(
+                enabled = busyAction == null,
+                onClick = {
+                    busyAction = "restore"
+                    scope.launch {
+                        try {
+                            val msg = repository.restoreOriginalStandby()
+                            statusText = msg
+                            onMessage(msg)
+                            refreshTick++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val err = e.message ?: "還原失敗"
+                            statusText = err
+                            onMessage(err)
+                        } finally {
+                            busyAction = null
+                        }
+                    }
+                }
+            ) {
+                Text("還原原廠", fontSize = 14.5.sp, color = Color.Black)
+            }
             TextButton(onClick = onDismiss) {
                 Text("關閉", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
@@ -561,10 +732,10 @@ fun StandbyGalleryDialog(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 GalleryActionChip(
-                    text = if (busyAction == "bing") "抓取中…" else "抓 Bing 每日圖",
+                    text = if (busyAction == "bing") "抓取中…" else "Bing 每日圖",
                     enabled = busyAction == null,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -585,7 +756,7 @@ fun StandbyGalleryDialog(
                     }
                 }
                 GalleryActionChip(
-                    text = if (busyAction == "random") "抓取中…" else "抓隨機圖",
+                    text = if (busyAction == "random") "抓取中…" else "隨機圖",
                     enabled = busyAction == null,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -605,6 +776,54 @@ fun StandbyGalleryDialog(
                         }
                     }
                 }
+                GalleryActionChip(
+                    text = if (busyAction == "deck") "輪播中…" else "輪播下一張",
+                    enabled = busyAction == null,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    busyAction = "deck"
+                    scope.launch {
+                        try {
+                            val msg = repository.rotateDeckAndApply()
+                            statusText = msg
+                            onMessage(msg)
+                            refreshTick++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            statusText = "輪播失敗：${e.message ?: "請確認權限"}"
+                        } finally {
+                            busyAction = null
+                        }
+                    }
+                }
+            }
+            if (panelType != PanelType.COLOR) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MonoDitherMode.entries.forEach { mode ->
+                        val selected = ditherMode == mode
+                        GalleryActionChip(
+                            text = if (selected) "● ${if (mode == MonoDitherMode.ATKINSON_1BIT) "Atkinson 1-bit" else "16 階灰階"}" else if (mode == MonoDitherMode.ATKINSON_1BIT) "Atkinson 1-bit" else "16 階灰階",
+                            enabled = busyAction == null,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            repository.monoDitherMode = mode
+                            refreshTick++
+                        }
+                    }
+                    GalleryActionChip(
+                        text = if (whiteClip) "● 白底吸白" else "白底吸白",
+                        enabled = busyAction == null,
+                        modifier = Modifier.weight(0.9f)
+                    ) {
+                        repository.whiteClipEnabled = !whiteClip
+                        refreshTick++
+                    }
+                }
             }
             if (statusText.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -619,7 +838,7 @@ fun StandbyGalleryDialog(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 520.dp)
+                    .heightIn(max = 500.dp)
                     .einkLazyListScrollbar(listState)
                     .padding(end = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -637,6 +856,7 @@ fun StandbyGalleryDialog(
                                 StandbyGridCard(
                                     item = item,
                                     isActive = item.id == activeId,
+                                    inDeck = item.id in deckIds,
                                     repository = repository,
                                     onClick = { previewId = item.id },
                                     modifier = Modifier.weight(1f)
@@ -654,6 +874,7 @@ fun StandbyGalleryDialog(
 private fun StandbyGridCard(
     item: StandbyItem,
     isActive: Boolean,
+    inDeck: Boolean,
     repository: StandbyGalleryRepository,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -704,7 +925,7 @@ private fun StandbyGridCard(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = item.sourceLabel,
+            text = if (inDeck) "${item.sourceLabel} · 輪播" else item.sourceLabel,
             fontSize = 13.5.sp,
             color = Color(0xFF1A1A1A),
             maxLines = 1,

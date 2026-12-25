@@ -5,6 +5,7 @@
 | NoLauncher | [Saranomy/NoLauncher](https://github.com/Saranomy/NoLauncher)，Apache 2.0；保留原始 LICENSE 的 Copyright 2020 Saranomy 聲明 |
 | 電子紙改編 | [huthief/NoLauncher](https://github.com/huthief/NoLauncher)，基準 commit `b096120ac81521245d03026a2b354dca82f2cea0`；保留上游程式與來源歸屬 |
 | momobook-tune | [ilshang2/momobook-tune](https://github.com/ilshang2/momobook-tune)，Apache 2.0；整合彩色／黑白 momoBOOK 電子紙調校、無線傳書、EPUB 產生、音量鍵翻頁、手勢、HA 整合、HyRead WebView 修復與萌典轉換腳本（與本專案整體依 AGPL-3.0-or-later 相容並存，保留 `LICENSE-APACHE`） |
+| eink-board | [thomson1973/eink-board](https://github.com/thomson1973/eink-board)，MIT License；參考並改寫 1-bit Atkinson 抖動／`whiteClip`、台灣手機載具 Code 39 / Code 128 / ISO 18004 QR Code 整數像素對齊、活版書摘／專注桌卡、輪播組與實機校準卡設計（MIT 相容併入 `AGPL-3.0-or-later`） |
 | Gradle Wrapper | [Gradle](https://github.com/gradle/gradle)，Apache 2.0；僅附建置所需 Wrapper，未附完整 SDK／JDK |
 | AndroidX / Compose | 建置時由 Google Maven 取得，Apache 2.0；版本列於 `app/build.gradle` |
 | Kotlin | 建置時取得，Apache 2.0 |

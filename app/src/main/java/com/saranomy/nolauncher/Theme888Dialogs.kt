@@ -64,11 +64,13 @@ fun Theme888SettingsDialog(
     grayscaleIcons: Boolean,
     prophetUseLineArt: Boolean,
     prophetSlotCount: Int,
+    bookshelfWallpaperEnabled: Boolean,
     onSelectTheme: (HomeThemeSpec) -> Unit,
     onSelectFontChoice: (AppFontChoice) -> Unit,
     onToggleFullscreen: (Boolean) -> Unit,
     onToggleGrayscaleIcons: (Boolean) -> Unit,
     onToggleProphetLineArt: (Boolean) -> Unit,
+    onToggleBookshelfWallpaper: (Boolean) -> Unit,
     onOpenProphetPicker: () -> Unit,
     onOpenClassicFavorites: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
@@ -221,6 +223,35 @@ fun Theme888SettingsDialog(
                         ) {
                             onDismiss()
                             onRefreshRocCalendar()
+                        }
+                    } else if (activeTheme.id == HomeThemeRegistry.ID_WORKSTATION) {
+                        SettingsLinkRow(
+                            title = "設定工作台常用應用（4×3 最多 12 個）",
+                            subtitle = "挑選底部 4 欄顯示的常用應用程式"
+                        ) {
+                            onDismiss()
+                            onOpenClassicFavorites()
+                        }
+                        SettingsLinkRow(
+                            title = "設定左側日曆／小工具",
+                            subtitle = "綁定或更換系統 AppWidget（未綁定時顯示內建月曆）"
+                        ) {
+                            onDismiss()
+                            onOpenWidgetPicker()
+                        }
+                    } else if (activeTheme.id == HomeThemeRegistry.ID_BOOKSHELF) {
+                        SettingsSwitchRow(
+                            title = "顯示淡雅背景桌布",
+                            subtitle = "以目前待機圖庫圖片作為柔白半透明背景（關閉為純白底）",
+                            checked = bookshelfWallpaperEnabled,
+                            onCheckedChange = onToggleBookshelfWallpaper
+                        )
+                        SettingsLinkRow(
+                            title = "更換背景桌布（待機圖庫）",
+                            subtitle = "套用待機圖庫內建／Bing／自訂圖片作為書櫃背景"
+                        ) {
+                            onDismiss()
+                            onOpenStandbyGallery()
                         }
                     } else {
                         SettingsLinkRow(

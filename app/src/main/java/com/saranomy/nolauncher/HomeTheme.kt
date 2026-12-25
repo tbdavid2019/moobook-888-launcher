@@ -22,6 +22,8 @@ object HomeThemeRegistry {
     const val ID_CLASSIC = "classic"
     const val ID_DAILY_PROPHET = "daily_prophet"
     const val ID_ROC_CALENDAR = "roc_calendar"
+    const val ID_WORKSTATION = "workstation"
+    const val ID_BOOKSHELF = "bookshelf"
 
     val themes: List<HomeThemeSpec> = listOf(
         HomeThemeSpec(
@@ -43,6 +45,20 @@ object HomeThemeRegistry {
             order = 3,
             title = "主題 3 · 中華民國辦公日曆",
             subtitle = "政府國定假日／補班月曆・氣象・快速啟動列",
+            defaultFullscreen = false
+        ),
+        HomeThemeSpec(
+            id = ID_WORKSTATION,
+            order = 4,
+            title = "主題 4 · 雙欄閱讀工作台",
+            subtitle = "雙欄行事曆・便利貼 Memo・繼續閱讀・音樂・快捷・4×3 應用",
+            defaultFullscreen = false
+        ),
+        HomeThemeSpec(
+            id = ID_BOOKSHELF,
+            order = 5,
+            title = "主題 5 · 分類書櫃桌布",
+            subtitle = "大時鐘・5 顆快捷膠囊・淡雅背景桌布・閱讀書庫與最近使用",
             defaultFullscreen = false
         )
     )

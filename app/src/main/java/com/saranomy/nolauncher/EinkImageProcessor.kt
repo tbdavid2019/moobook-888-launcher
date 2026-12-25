@@ -8,6 +8,16 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import kotlin.math.roundToInt
 
+enum class MonoDitherMode(val id: String, val label: String) {
+    GRAYSCALE_16("grayscale16", "16 階灰階"),
+    ATKINSON_1BIT("atkinson", "Atkinson 1-bit 點陣");
+
+    companion object {
+        fun resolve(id: String?): MonoDitherMode =
+            entries.firstOrNull { it.id == id } ?: GRAYSCALE_16
+    }
+}
+
 object EinkImageProcessor {
     /**
      * Applies the Kaleido 3 R3 recipe to an ARGB pixel buffer in-place:
@@ -87,6 +97,162 @@ object EinkImageProcessor {
                 pixels[idx] = alpha or (r shl 16) or (g shl 8) or b
             }
         }
+    }
+
+    /**
+     * 1-bit Atkinson error diffusion (diffuses 6/8 of quantization error for crisp
+     * monochrome E-Ink contrast and pure-white highlights). Values >= [whiteClip] snap
+     * directly to 255 without diffusing error so white-bg illustrations blend seamlessly.
+     */
+    fun atkinsonDitherPixels(
+        grayPixels: IntArray,
+        width: Int,
+        height: Int,
+        threshold: Int = 128,
+        whiteClip: Int = 250
+    ): IntArray {
+        val count = width * height
+        if (count <= 0 || grayPixels.size < count) return IntArray(0)
+        val buf = FloatArray(count) { grayPixels[it].coerceIn(0, 255).toFloat() }
+        val out = IntArray(count)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val idx = row + x
+                if (grayPixels[idx] >= whiteClip) {
+                    out[idx] = 255
+                    continue
+                }
+                val oldVal = buf[idx]
+                val newVal = if (oldVal >= threshold) 255 else 0
+                out[idx] = newVal
+                val err = (oldVal - newVal) / 8f
+                if (err == 0f) continue
+                if (x + 1 < width) buf[idx + 1] += err
+                if (x + 2 < width) buf[idx + 2] += err
+                if (y + 1 < height) {
+                    val nextRow = idx + width
+                    if (x - 1 >= 0) buf[nextRow - 1] += err
+                    buf[nextRow] += err
+                    if (x + 1 < width) buf[nextRow + 1] += err
+                }
+                if (y + 2 < height) {
+                    buf[idx + width * 2] += err
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * 16-level (4-bit) Floyd-Steinberg error diffusion matching 16-gray E-Ink panels.
+     */
+    fun grayscale16DitherPixels(
+        grayPixels: IntArray,
+        width: Int,
+        height: Int,
+        levels: Int = 16,
+        whiteClip: Int = 256
+    ): IntArray {
+        val count = width * height
+        if (count <= 0 || grayPixels.size < count) return IntArray(0)
+        val buf = FloatArray(count) { grayPixels[it].coerceIn(0, 255).toFloat() }
+        val out = IntArray(count)
+        val step = 255f / (levels - 1).coerceAtLeast(1)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val idx = row + x
+                if (grayPixels[idx] >= whiteClip) {
+                    out[idx] = 255
+                    continue
+                }
+                val oldVal = buf[idx].coerceIn(0f, 255f)
+                val newVal = ((oldVal / step).roundToInt() * step).roundToInt().coerceIn(0, 255)
+                out[idx] = newVal
+                val err = oldVal - newVal
+                if (err == 0f) continue
+                if (x + 1 < width) buf[idx + 1] += err * 7f / 16f
+                if (y + 1 < height) {
+                    val nextRow = idx + width
+                    if (x - 1 >= 0) buf[nextRow - 1] += err * 3f / 16f
+                    buf[nextRow] += err * 5f / 16f
+                    if (x + 1 < width) buf[nextRow + 1] += err * 1f / 16f
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Converts an ARGB [pixels] buffer in-place to monochrome E-Ink dithered ARGB pixels.
+     */
+    fun applyMonoDitherToPixels(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        mode: MonoDitherMode = MonoDitherMode.GRAYSCALE_16,
+        contrast: Float = 1.06f,
+        whiteClip: Int = 250
+    ) {
+        val count = width * height
+        if (count <= 0 || pixels.size < count) return
+        val gray = IntArray(count)
+        for (i in 0 until count) {
+            val c = pixels[i]
+            val r = (c ushr 16) and 0xFF
+            val g = (c ushr 8) and 0xFF
+            val b = c and 0xFF
+            val lum = 0.299f * r + 0.587f * g + 0.114f * b
+            val adjusted = if (contrast != 1f) {
+                (128f + contrast * (lum - 128f)).roundToInt().coerceIn(0, 255)
+            } else {
+                lum.roundToInt().coerceIn(0, 255)
+            }
+            gray[i] = adjusted
+        }
+        val dithered = when (mode) {
+            MonoDitherMode.ATKINSON_1BIT -> atkinsonDitherPixels(gray, width, height, whiteClip = whiteClip)
+            MonoDitherMode.GRAYSCALE_16 -> grayscale16DitherPixels(
+                gray,
+                width,
+                height,
+                whiteClip = if (whiteClip < 255) whiteClip else 256
+            )
+        }
+        for (i in 0 until count) {
+            val v = dithered[i]
+            pixels[i] = -0x1000000 or (v shl 16) or (v shl 8) or v
+        }
+    }
+
+    fun applyMonoDither(
+        bitmap: Bitmap,
+        mode: MonoDitherMode = MonoDitherMode.GRAYSCALE_16,
+        contrast: Float = 1.06f,
+        whiteClip: Int = 250,
+        dotScale: Int = 1
+    ): Bitmap {
+        val safeScale = if (dotScale >= 2) 2 else 1
+        val workW = (bitmap.width / safeScale).coerceAtLeast(1)
+        val workH = (bitmap.height / safeScale).coerceAtLeast(1)
+        val workBmp = if (safeScale > 1) {
+            Bitmap.createScaledBitmap(bitmap, workW, workH, true)
+        } else if (bitmap.isMutable && bitmap.config == Bitmap.Config.ARGB_8888) {
+            bitmap
+        } else {
+            bitmap.copy(Bitmap.Config.ARGB_8888, true)
+        }
+        val pixels = IntArray(workW * workH)
+        workBmp.getPixels(pixels, 0, workW, 0, 0, workW, workH)
+        applyMonoDitherToPixels(pixels, workW, workH, mode = mode, contrast = contrast, whiteClip = whiteClip)
+        workBmp.setPixels(pixels, 0, workW, 0, 0, workW, workH)
+        if (safeScale > 1) {
+            val scaled = Bitmap.createScaledBitmap(workBmp, bitmap.width, bitmap.height, false)
+            if (workBmp !== bitmap && !workBmp.isRecycled) workBmp.recycle()
+            return scaled
+        }
+        return workBmp
     }
 
     fun applyKaleido3R3(bitmap: Bitmap): Bitmap {

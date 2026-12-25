@@ -73,6 +73,61 @@ def eink_photo_tone(img: Image.Image) -> Image.Image:
     return dithered.convert("L")
 
 
+def eink_atkinson_tone(
+    img: Image.Image,
+    white_clip: int = 250,
+    dot_scale: int = 1,
+    contrast: float = 1.06,
+) -> Image.Image:
+    """Convert image to 1-bit Atkinson error-diffused E-Ink bitmap with optional whiteClip."""
+    safe_scale = 2 if dot_scale >= 2 else 1
+    orig_size = img.size
+    work = img
+    if safe_scale > 1:
+        work = img.resize(
+            (max(1, orig_size[0] // safe_scale), max(1, orig_size[1] // safe_scale)),
+            resample=Image.Resampling.LANCZOS,
+        )
+    gray = work.convert("L")
+    if contrast != 1.0:
+        gray = ImageEnhance.Contrast(gray).enhance(contrast)
+    w, h = gray.size
+    src = list(gray.get_flattened_data() if hasattr(gray, "get_flattened_data") else gray.getdata())
+    buf = [float(v) for v in src]
+    out = [0] * (w * h)
+    for y in range(h):
+        row = y * w
+        for x in range(w):
+            idx = row + x
+            if src[idx] >= white_clip:
+                out[idx] = 255
+                continue
+            old_val = buf[idx]
+            new_val = 255 if old_val >= 128.0 else 0
+            out[idx] = new_val
+            err = (old_val - new_val) / 8.0
+            if err == 0.0:
+                continue
+            if x + 1 < w:
+                buf[idx + 1] += err
+            if x + 2 < w:
+                buf[idx + 2] += err
+            if y + 1 < h:
+                nr = idx + w
+                if x - 1 >= 0:
+                    buf[nr - 1] += err
+                buf[nr] += err
+                if x + 1 < w:
+                    buf[nr + 1] += err
+            if y + 2 < h:
+                buf[idx + w * 2] += err
+    res = Image.new("L", (w, h))
+    res.putdata(out)
+    if safe_scale > 1:
+        res = res.resize(orig_size, resample=Image.Resampling.NEAREST)
+    return res
+
+
 def eink_tone_map(img: Image.Image, holiday_gray: int = 234) -> Image.Image:
     """Map colored pastel cells to light gray and sharpen black ink for 16-gray E-Ink."""
     rgb = img.convert("RGB")
@@ -130,6 +185,8 @@ def convert_to_standby(
     margin: int = 28,
     holiday_gray: int = 234,
     mode: str = "document",
+    white_clip: int = 250,
+    dot_scale: int = 1,
 ) -> None:
     with Image.open(src) as raw:
         img = ImageOps.exif_transpose(raw)
@@ -137,6 +194,11 @@ def convert_to_standby(
             trimmed = trim_dark_bars(img)
             fitted = ImageOps.fit(trimmed, size, method=Image.Resampling.LANCZOS)
             toned = eink_photo_tone(fitted)
+            canvas = toned.convert("RGBA")
+        elif mode == "atkinson":
+            trimmed = trim_dark_bars(img)
+            fitted = ImageOps.fit(trimmed, size, method=Image.Resampling.LANCZOS)
+            toned = eink_atkinson_tone(fitted, white_clip=white_clip, dot_scale=dot_scale)
             canvas = toned.convert("RGBA")
         elif mode == "kaleido3":
             trimmed = trim_dark_bars(img)
@@ -167,9 +229,9 @@ def main() -> None:
     parser.add_argument("output", type=Path, help="Output PNG path")
     parser.add_argument(
         "--mode",
-        choices=("document", "photo", "kaleido3"),
+        choices=("document", "photo", "atkinson", "kaleido3"),
         default="document",
-        help="document: white-margin 16-gray; photo: full-bleed 16-gray dither; kaleido3: color E-Ink R3 luminance recipe",
+        help="document: white-margin 16-gray; photo: full-bleed 16-gray dither; atkinson: 1-bit Atkinson stipple; kaleido3: color E-Ink R3 luminance recipe",
     )
     parser.add_argument(
         "--size",
@@ -188,6 +250,19 @@ def main() -> None:
         default=234,
         help="Grayscale level (0-255) for colored holiday cells (default: 234)",
     )
+    parser.add_argument(
+        "--white-clip",
+        type=int,
+        default=250,
+        help="Pixels >= white-clip snap to pure white in atkinson mode (default: 250)",
+    )
+    parser.add_argument(
+        "--dot-scale",
+        type=int,
+        default=1,
+        choices=(1, 2),
+        help="Atkinson stipple scale (1 or 2, default: 1)",
+    )
     args = parser.parse_args()
     w_str, h_str = args.size.lower().split("x", 1)
     convert_to_standby(
@@ -197,6 +272,8 @@ def main() -> None:
         margin=args.margin,
         holiday_gray=args.holiday_gray,
         mode=args.mode,
+        white_clip=args.white_clip,
+        dot_scale=args.dot_scale,
     )
 
 
