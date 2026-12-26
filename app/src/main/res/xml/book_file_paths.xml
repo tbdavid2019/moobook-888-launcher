@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="external_books" path="Books/" />
+    <external-path name="external_download" path="Download/" />
+    <external-files-path name="app_ext_books" path="Books/" />
+    <files-path name="app_int_books" path="Books/" />
+</paths>

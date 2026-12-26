@@ -26,6 +26,10 @@ class HomeTheme888Test {
         assertEquals(5, bs.order)
         assertFalse(bs.defaultFullscreen)
 
+        val authorShelf = HomeThemeRegistry.resolve(HomeThemeRegistry.ID_AUTHOR_SHELF)
+        assertEquals(6, authorShelf.order)
+        assertFalse(authorShelf.defaultFullscreen)
+
         assertFalse(HomeThemeRegistry.resolve(HomeThemeRegistry.ID_CLASSIC).defaultFullscreen)
     }
 

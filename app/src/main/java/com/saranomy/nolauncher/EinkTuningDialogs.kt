@@ -797,22 +797,29 @@ fun WirelessAndHaToolsDialog(
                     tick++
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("excerpt" to "活版書摘", "focus" to "專注任務", "deck" to "圖庫輪播", "calibration" to "校準測試").forEach { (id, label) ->
-                    ChipButton(label, style == id, Modifier.weight(1f)) {
-                        haPrefs.edit().putString("style", id).commit()
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                LocalReadingStats.syncToHaPrefs(context)
-                                if (id == "excerpt") RootTweaks.syncLatestBookCover(context)
-                                RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+            listOf("excerpt" to "活版書摘", "focus" to "專注任務", "audio" to "聆聽中", "deck" to "圖庫輪播", "calibration" to "校準測試")
+                .chunked(3)
+                .forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowItems.forEach { (id, label) ->
+                            ChipButton(label, style == id, Modifier.weight(1f)) {
+                                haPrefs.edit().putString("style", id).commit()
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        LocalReadingStats.syncToHaPrefs(context)
+                                        if (id == "excerpt") RootTweaks.syncLatestBookCover(context)
+                                        RootTweaks.applyRenderedStandbyToSystem(context, panelType)
+                                    }
+                                    onMessage(if (ok) "已切換並套用「$label」待機卡" else "已切換樣式（預覽可檢視；套用需 Root 或 SystemUI 權限）")
+                                }
+                                tick++
                             }
-                            onMessage(if (ok) "已切換並套用「$label」待機卡" else "已切換樣式（預覽可檢視；套用需 Root）")
                         }
-                        tick++
+                        repeat(3 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
-            }
             if (style == "excerpt") {
                 val frameStyle = haPrefs.getString("excerpt_frame", "corners").orEmpty()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

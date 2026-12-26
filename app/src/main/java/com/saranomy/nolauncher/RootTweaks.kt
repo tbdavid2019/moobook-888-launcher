@@ -2,8 +2,10 @@
 package com.saranomy.nolauncher
 
 import android.content.Context
+import android.content.Intent
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 object RootTweaks {
     private const val FAST_SCRIPT = "/data/adb/service.d/momotune-fast.sh"
@@ -128,6 +130,9 @@ object RootTweaks {
 
     fun suBinary(): String? = listOf("/debug_ramdisk/su", "/system/bin/su", "/system/xbin/su", "su")
         .firstOrNull { path -> path == "su" || File(path).exists() }
+
+    fun hasKnownSuBinary(): Boolean =
+        listOf("/debug_ramdisk/su", "/system/bin/su", "/system/xbin/su").any { File(it).canExecute() }
 
     fun su(cmd: String): Boolean {
         val bin = suBinary()
@@ -455,6 +460,49 @@ object RootTweaks {
         true
     }
 
+    private val systemUiSeq = AtomicInteger(0)
+
+    /**
+     * Publishes a rendered standby PNG without root on momoBOOK V06 SystemUI by staging
+     * into `/storage/emulated/0/openbookcover/molauncher-standby-<ts>-<seq>.png` and sending
+     * `com.moan.set_cover_wallpaper` to `com.android.systemui`.
+     */
+    fun publishViaSystemUiBroadcast(context: Context, rendered: File): Boolean = synchronized(standbyLock) {
+        if (!rendered.isFile || rendered.length() <= 0L) return false
+        val dir = File("/storage/emulated/0/openbookcover")
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        if (!dir.canWrite()) return false
+        val seq = systemUiSeq.incrementAndGet()
+        val dst = File(dir, "molauncher-standby-${System.currentTimeMillis() / 1000L}-$seq.png")
+        val tmp = File(dir, ".molauncher-standby.tmp")
+        val staged = runCatching {
+            rendered.inputStream().use { input ->
+                FileOutputStream(tmp).use { output -> input.copyTo(output) }
+            }
+            if (!tmp.renameTo(dst)) {
+                tmp.copyTo(dst, overwrite = true)
+                tmp.delete()
+            }
+            dir.listFiles()?.forEach { old ->
+                if (old.isFile && old.name != dst.name && old.name.startsWith("molauncher-standby-") && old.name.endsWith(".png")) {
+                    old.delete()
+                }
+            }
+            dst.isFile && dst.length() > 0L
+        }.getOrElse {
+            runCatching { tmp.delete() }
+            false
+        }
+        if (!staged) return false
+        return runCatching {
+            val intent = Intent("com.moan.set_cover_wallpaper")
+                .setPackage("com.android.systemui")
+                .putExtra("path", dst.absolutePath)
+            context.sendBroadcast(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun publishStandbyFile(
         rendered: File,
         requireDashActive: Boolean = false,
@@ -465,7 +513,7 @@ object RootTweaks {
         }
         if (!rendered.isFile || rendered.length() <= 0L) return false
         val qSrc = shellQuote(rendered.absolutePath)
-        su(
+        val rootOk = su(
             "mkdir -p /data/mogu && " +
                 "cp $qSrc /data/mogu/dash.tmp && " +
                 "mv /data/mogu/dash.tmp /data/mogu/dash.png && " +
@@ -474,6 +522,7 @@ object RootTweaks {
                 "(restorecon /data/mogu/dash.png 2>/dev/null || true) && " +
                 "setprop persist.sys.mogu.wallpaper /data/mogu/dash.png"
         )
+        if (rootOk) true else (context != null && publishViaSystemUiBroadcast(context, rendered))
     }
 
     fun applyRenderedStandbyToSystem(

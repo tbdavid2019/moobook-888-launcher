@@ -24,6 +24,7 @@ object HomeThemeRegistry {
     const val ID_ROC_CALENDAR = "roc_calendar"
     const val ID_WORKSTATION = "workstation"
     const val ID_BOOKSHELF = "bookshelf"
+    const val ID_AUTHOR_SHELF = "author_shelf"
 
     val themes: List<HomeThemeSpec> = listOf(
         HomeThemeSpec(
@@ -59,6 +60,13 @@ object HomeThemeRegistry {
             order = 5,
             title = "主題 5 · 分類書櫃桌布",
             subtitle = "大時鐘・5 顆快捷膠囊・淡雅背景桌布・閱讀書庫與最近使用",
+            defaultFullscreen = false
+        ),
+        HomeThemeSpec(
+            id = ID_AUTHOR_SHELF,
+            order = 6,
+            title = "主題 6 · 極簡作者書架",
+            subtitle = "大字體本地書庫・依作者分組・注音快篩・一鍵繼續閱讀與晨報",
             defaultFullscreen = false
         )
     )

@@ -69,6 +69,11 @@ class DashAlarmReceiver : BroadcastReceiver() {
                     }.start()
                 }
             }
+            Intent.ACTION_BOOT_COMPLETED -> {
+                val m = prefs.getInt("minutes", 0).coerceIn(0, MAX_INTERVAL_MINUTES)
+                schedule(context, m)
+                ensureHomeOnUsbBoot(context)
+            }
             else -> {
                 val m = prefs.getInt("minutes", 0).coerceIn(0, MAX_INTERVAL_MINUTES)
                 schedule(context, m)
@@ -76,7 +81,37 @@ class DashAlarmReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun ensureHomeOnUsbBoot(context: Context) {
+        if (bootRecoveryChecked || DashboardActivity.isForegroundWindowFocused) return
+        bootRecoveryChecked = true
+        if (!RootTweaks.hasKnownSuBinary()) return
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolvedPkg = runCatching {
+            context.packageManager.resolveActivity(homeIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+        }.getOrNull()
+        if (resolvedPkg != context.packageName) return
+        val pending = goAsync()
+        Thread {
+            try {
+                // On momoBOOK, booting while plugged via USB can surface the factory USB prompt over HOME.
+                Thread.sleep(1_200L)
+                if (!DashboardActivity.isForegroundWindowFocused) {
+                    RootTweaks.su(
+                        "am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME " +
+                            "-n local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity"
+                    )
+                }
+            } catch (_: Throwable) {
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+
     companion object {
+        @Volatile
+        private var bootRecoveryChecked: Boolean = false
         const val MAX_INTERVAL_MINUTES = 1440
         const val ACTION_SET = "local.momobook.dashboard.DASH_ALARM"
         const val ACTION_FIRE = "local.momobook.dashboard.DASH_FIRE"

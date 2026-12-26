@@ -202,7 +202,7 @@ class WirelessTransferService : Service() {
                     return
                 }
 
-                if (method == "POST" && (pathAndQuery.startsWith("/text") || pathAndQuery.startsWith("/delete") || pathAndQuery.startsWith("/standby-card"))) {
+                if (method == "POST" && (pathAndQuery.startsWith("/text") || pathAndQuery.startsWith("/delete") || pathAndQuery.startsWith("/standby-card") || pathAndQuery.startsWith("/rss"))) {
                     if (!checkPinOrReject(out, givenPin)) return
                     val maxBody = contentLength.coerceIn(0L, 2_000_000L).toInt()
                     val form = String(readExact(input, maxBody), StandardCharsets.UTF_8)
@@ -217,6 +217,9 @@ class WirelessTransferService : Service() {
                         replyHtml(out, 200, msg)
                     } else if (pathAndQuery.startsWith("/standby-card")) {
                         val msg = handleStandbyCardPost(form)
+                        replyHtml(out, 200, msg)
+                    } else if (pathAndQuery.startsWith("/rss")) {
+                        val msg = handleRssDigestPost(form, booksDir)
                         replyHtml(out, 200, msg)
                     } else {
                         val text = queryParam(form, "t")
@@ -275,7 +278,8 @@ class WirelessTransferService : Service() {
                         return
                     }
                     val boundary = contentType.substring(bIdx + 9).substringBefore(';').replace("\"", "").trim()
-                    val saved = receiveMultipart(input, boundary, booksDir, MAX_UPLOAD_BYTES)
+                    val stripFontCss = queryParam(query, "strip_font") == "1"
+                    val saved = receiveMultipart(input, boundary, booksDir, MAX_UPLOAD_BYTES, stripFontCss)
                     replyHtml(out, 200, if (saved.isEmpty()) "沒有收到檔案或超出大小上限" else "已傳到閱讀器：$saved")
                 } else {
                     val unlocked = if (givenPin.isNotEmpty()) checkPinOrReject(out, givenPin) else false
@@ -287,7 +291,13 @@ class WirelessTransferService : Service() {
         }
     }
 
-    private fun receiveMultipart(input: InputStream, boundary: String, booksDir: File, maxTotalBytes: Long): String {
+    private fun receiveMultipart(
+        input: InputStream,
+        boundary: String,
+        booksDir: File,
+        maxTotalBytes: Long,
+        stripFontCss: Boolean
+    ): String {
         val delim = "\r\n--$boundary".toByteArray(StandardCharsets.ISO_8859_1)
         booksDir.mkdirs()
         val saved = StringBuilder()
@@ -327,8 +337,12 @@ class WirelessTransferService : Service() {
                     outStream = null
                     if (!result.limitExceeded && tmp.length() > 0 && tmp.renameTo(dst)) {
                         committed = true
+                        val stripped = if (stripFontCss && dst.name.endsWith(".epub", ignoreCase = true)) {
+                            runCatching { EpubFontStripper.stripFileInPlaceIfNeeded(dst) }.getOrDefault(false)
+                        } else false
                         if (saved.isNotEmpty()) saved.append("、")
                         saved.append(dst.name)
+                        if (stripped) saved.append(" (已清除內嵌字型)")
                     }
                 }
                 lastUseMs = System.currentTimeMillis()
@@ -394,6 +408,8 @@ class WirelessTransferService : Service() {
         val barcodeVal = if (barcodeType == StandbyBarcodeType.TW_CARRIER) {
             EinkBarcodeEngine.normalizeTwCarrier(rawBarcode)
         } else rawBarcode.trim()
+        val audioChannel = queryParam(form, "audio_channel")
+        val audioTitle = queryParam(form, "audio_title")
         val applyNow = queryParam(form, "apply") == "1"
 
         val haPrefs = getSharedPreferences("hacard", MODE_PRIVATE)
@@ -406,6 +422,8 @@ class WirelessTransferService : Service() {
             .putString("excerpt_author", author)
             .putString("focus_intention", intention)
             .putString("focus_tasks", tasks)
+            .putString("audio_channel", audioChannel)
+            .putString("audio_title", audioTitle)
             .putString("barcode_type", barcodeType.id)
             .putString("barcode_value", barcodeVal)
             .commit()
@@ -418,10 +436,32 @@ class WirelessTransferService : Service() {
 
         return if (applyNow) {
             val ok = RootTweaks.publishStandbyFile(rendered, requireDashActive = false, context = this)
-            if (ok) "已渲染並套用到待機畫面！" else "已產生預覽，但套用至系統待機失敗（需要 Root 權限）"
+            if (ok) "已渲染並套用到待機畫面！" else "已產生預覽，但套用至系統待機失敗（需要 Root 或 SystemUI 廣播權限）"
         } else {
             "已儲存並重新渲染待機卡預覽！"
         }
+    }
+
+    private fun handleRssDigestPost(form: String, booksDir: File): String {
+        val presetId = queryParam(form, "preset").trim()
+        val customUrl = queryParam(form, "rss_url").trim()
+        val preset = MorningRssEpubBuilder.PRESET_FEEDS.firstOrNull { it.id == presetId }
+        val targetUrl = customUrl.ifEmpty { preset?.url.orEmpty() }
+        val feedTitle = if (customUrl.isNotEmpty()) {
+            queryParam(form, "rss_title").trim().ifEmpty { "自訂晨報" }
+        } else {
+            preset?.title ?: "每日晨報"
+        }
+        if (targetUrl.isEmpty()) return "請選擇預設來源或輸入 RSS 網址"
+        val articles = runCatching { MorningRssEpubBuilder.fetchFeedArticles(targetUrl) }.getOrDefault(emptyList())
+        if (articles.isEmpty()) return "無法讀取 RSS 內容或目前沒有文章（請確認裝置已連網與網址正確）"
+        val today = java.time.LocalDate.now()
+        val epubBytes = MorningRssEpubBuilder.buildEpub(feedTitle, articles, today)
+        booksDir.mkdirs()
+        val safeTitle = feedTitle.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "").take(24).ifEmpty { "晨報" }
+        val dst = uniqueFile(booksDir, "[晨報]-$safeTitle-$today.epub")
+        FileOutputStream(dst).use { it.write(epubBytes) }
+        return "已打包 ${articles.size} 篇文章至 ${dst.name}"
     }
 
     private fun handleStandbyImageUpload(
@@ -500,12 +540,17 @@ class WirelessTransferService : Service() {
         val curAuthor = escapeHtml(haPrefs.getString("excerpt_author", "").orEmpty())
         val curIntention = escapeHtml(haPrefs.getString("focus_intention", "").orEmpty())
         val curTasks = escapeHtml(haPrefs.getString("focus_tasks", "").orEmpty())
+        val curAudioChannel = escapeHtml(haPrefs.getString("audio_channel", "").orEmpty())
+        val curAudioTitle = escapeHtml(haPrefs.getString("audio_title", "").orEmpty())
         val curBarcodeType = haPrefs.getString("barcode_type", "none").orEmpty()
         val curBarcodeVal = escapeHtml(haPrefs.getString("barcode_value", "").orEmpty())
         val safePinAttr = escapeHtml(activePin).replace("\"", "&quot;")
         val previewSection = if (showFiles) {
             "<h3>即時待機圖預覽</h3><p><img src='/standby-preview.png?pin=$safePinAttr&t=${System.currentTimeMillis()}' style='max-width:260px;border:2px solid #000'></p>"
         } else ""
+        val rssOptions = MorningRssEpubBuilder.PRESET_FEEDS.joinToString("") { feed ->
+            "<option value='${escapeHtml(feed.id)}'>${escapeHtml(feed.title)}</option>"
+        }
 
         fun sel(expected: String, actual: String) = if (expected == actual) " selected" else ""
 
@@ -519,13 +564,19 @@ button{font-size:18px;padding:.4em 1.1em;cursor:pointer}</style>
 <p>驗證碼（閱讀器顯示的 4 位數）：<br><input id=pin value="$safePinAttr" inputmode=numeric maxlength=4 style='font-size:26px;width:5.5em'></p>
 <section>
 <h2>1. 傳電子書到閱讀器</h2>
-<form method=post enctype=multipart/form-data onsubmit="this.action='/upload?pin='+encodeURIComponent(document.getElementById('pin').value);document.getElementById('s').textContent='傳送中…'">
+<form method=post enctype=multipart/form-data onsubmit="var p=document.getElementById('pin').value,sf=this.strip_font.checked?'1':'0';this.action='/upload?pin='+encodeURIComponent(p)+'&strip_font='+sf;document.getElementById('s').textContent='傳送中…'">
 <p><input type=file name=f multiple accept='.epub,.pdf,.txt,.mobi,.azw3,.cbz,.fb2,.djvu'></p>
+<p><label><input type=checkbox name=strip_font checked> 移除 EPUB 內嵌字型 CSS（讓閱讀器完整套用繁體字型與粗體）</label></p>
 <p><button>傳送書檔</button> <span id=s></span></p></form>
 <h3>貼上文字自動轉 EPUB</h3>
 <form method=post onsubmit="this.action='/text?pin='+encodeURIComponent(document.getElementById('pin').value)">
 <textarea name=t rows=4 style='width:100%' placeholder='貼上文章或筆記，第一行會當作書名'></textarea>
 <p><button>轉成 EPUB 存入</button></p></form>
+<h3>RSS 晨報一鍵打包 EPUB</h3>
+<form method=post onsubmit="this.action='/rss?pin='+encodeURIComponent(document.getElementById('pin').value)">
+<p>來源：<select name=preset>$rssOptions</select> 自訂標題：<input name=rss_title placeholder='選填' style='width:8em'></p>
+<p>自訂 RSS 網址：<input name=rss_url placeholder='https://... (留空則使用上方預設新聞)' style='width:100%'></p>
+<p><button>抓取晨報並存成 EPUB</button></p></form>
 <p><small>儲存路徑：<b>${escapeHtml(booksDir.absolutePath)}</b>（單次上限 512 MB）</small></p>
 </section>
 <section>
@@ -539,11 +590,12 @@ button{font-size:18px;padding:.4em 1.1em;cursor:pointer}</style>
 <p><button>轉檔並送至待機圖庫</button></p></form>
 </section>
 <section>
-<h2>3. 活版桌卡印刷台（書摘 / 專注待辦 / 載具條碼）</h2>
+<h2>3. 活版桌卡印刷台（書摘 / 專注待辦 / 聆聽中 / 載具條碼）</h2>
 <form method=post onsubmit="this.action='/standby-card?pin='+encodeURIComponent(document.getElementById('pin').value)">
 <p>待機樣式：<select name=style>
 <option value=excerpt${sel("excerpt", curStyle)}>活版書摘卡</option>
 <option value=focus${sel("focus", curStyle)}>書桌專注任務卡</option>
+<option value=audio${sel("audio", curStyle)}>Podcast／聆聽中</option>
 <option value=dashboard${sel("dashboard", curStyle)}>閱讀儀表板</option>
 <option value=cover${sel("cover", curStyle)}>最新書封</option>
 <option value=deck${sel("deck", curStyle)}>圖庫輪播</option>
@@ -559,6 +611,7 @@ button{font-size:18px;padding:.4em 1.1em;cursor:pointer}</style>
 <p>書名：<input name=book value="$curBook" style='width:12em'> 作者：<input name=author value="$curAuthor" style='width:10em'></p>
 <p>專注主題（Focus）：<br><input name=intention value="$curIntention" style='width:100%' placeholder='例如：Less, but better.'></p>
 <p>專注待辦清單（每行一項，[x] 代表已完成）：<br><textarea name=tasks rows=3 style='width:100%' placeholder='[ ] 讀完第三章&#10;[x] 寫完讀書筆記'>$curTasks</textarea></p>
+<p>聆聽頻道／電台：<input name=audio_channel value="$curAudioChannel" placeholder='例如：股癌 / 飛碟聯播網' style='width:12em'> 單集：<input name=audio_title value="$curAudioTitle" placeholder='單集名稱或留空' style='width:12em'></p>
 <p>頁尾條碼 / QR：<select name=barcode_type>
 <option value=none${sel("none", curBarcodeType)}>不顯示</option>
 <option value=tw_carrier${sel("tw_carrier", curBarcodeType)}>台灣手機載具 (Code 39)</option>

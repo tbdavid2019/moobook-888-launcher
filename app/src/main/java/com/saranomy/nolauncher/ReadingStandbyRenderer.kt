@@ -184,6 +184,12 @@ object ReadingStandbyRenderer {
                     finalOutBmp = scaleToPanelIfNeeded(baseBmp, targetW, targetH)
                     return saveBitmap(context, finalOutBmp)
                 }
+                "audio" -> {
+                    drawAudioPage(context, cv, paint, regular, bold, p, now, accent)
+                    if (alert.isNotEmpty()) drawAlarmBanner(cv, paint, bold, alert, accent)
+                    finalOutBmp = scaleToPanelIfNeeded(baseBmp, targetW, targetH)
+                    return saveBitmap(context, finalOutBmp)
+                }
                 "calibration" -> {
                     drawCalibrationPage(cv, paint, regular, bold, isColor)
                     finalOutBmp = scaleToPanelIfNeeded(baseBmp, targetW, targetH)
@@ -545,6 +551,89 @@ object ReadingStandbyRenderer {
         paint.textSize = 40f
         paint.color = Color.BLACK
         cv.drawText("Less, but better.", x, H - 84f, paint)
+        if (batStr.isNotEmpty()) cv.drawText(batStr, W - x - paint.measureText(batStr), H - 84f, paint)
+    }
+
+    private fun drawAudioPage(
+        context: Context,
+        cv: Canvas,
+        paint: Paint,
+        regular: Typeface,
+        bold: Typeface,
+        p: SharedPreferences,
+        now: Calendar,
+        accent: Int
+    ) {
+        val frameStyle = p.getString("excerpt_frame", "corners").orEmpty()
+        drawLetterpressFrame(cv, frameStyle)
+        val x = 96f
+        val maxW = W - 2 * x
+
+        val badgeText = "NOW LISTENING"
+        paint.typeface = bold
+        paint.textSize = 34f
+        val badgeW = paint.measureText(badgeText) + 36f
+        val badgePaint = Paint().apply { color = accent; style = Paint.Style.FILL }
+        cv.drawRect(x, 128f, x + badgeW, 186f, badgePaint)
+        paint.color = Color.WHITE
+        cv.drawText(badgeText, x + 18f, 169f, paint)
+
+        val audioManager = runCatching {
+            context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        }.getOrNull()
+        val isPlaying = runCatching { audioManager?.isMusicActive == true }.getOrDefault(false)
+        val statusLabel = if (isPlaying) "音訊播放中" else "休眠聆聽卡"
+        paint.color = Color.BLACK
+        paint.typeface = regular
+        paint.textSize = 38f
+        cv.drawText(statusLabel, W - x - paint.measureText(statusLabel), 169f, paint)
+        cv.drawLine(x, 224f, W - x, 224f, Paint().apply { color = Color.BLACK; strokeWidth = 5f })
+
+        val channel = p.getString("audio_channel", "").orEmpty().trim()
+            .ifBlank { if (isPlaying) "背景音訊／電台" else "Podcast 與有聲書" }
+        val episode = p.getString("audio_title", "").orEmpty().trim()
+            .ifBlank { if (isPlaying) "正在透過本機播放器收聽" else "透過區網印刷台可設定目前頻道與單集名稱" }
+
+        // Minimalist vinyl / waveform emblem
+        val cx = W / 2f
+        val cy = 500f
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        cv.drawCircle(cx, cy, 130f, ringPaint)
+        ringPaint.strokeWidth = 3f
+        cv.drawCircle(cx, cy, 86f, ringPaint)
+        cv.drawCircle(cx, cy, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+
+        paint.color = Color.BLACK
+        paint.typeface = bold
+        paint.textSize = 44f
+        var chLine = channel
+        while (paint.measureText(chLine) > maxW && chLine.length > 4) chLine = chLine.dropLast(2) + "…"
+        cv.drawText(chLine, (W - paint.measureText(chLine)) / 2f, 740f, paint)
+
+        var y = 840f
+        paint.textSize = 60f
+        for (line in wrapText(episode, paint, maxW).take(4)) {
+            cv.drawText(line, (W - paint.measureText(line)) / 2f, y, paint)
+            y += 86f
+        }
+
+        val barcodeType = StandbyBarcodeType.resolve(p.getString("barcode_type", null))
+        val barcodeVal = p.getString("barcode_value", "").orEmpty()
+        if (barcodeType != StandbyBarcodeType.NONE && barcodeVal.isNotBlank()) {
+            drawOptionalFooterBarcode(cv, paint, bold, p, topY = H - 305f)
+        }
+
+        val (batStr, _, _) = resolveBattery(context, p)
+        cv.drawLine(x, H - 150f, W - x, H - 150f, Paint().apply { color = Color.BLACK; strokeWidth = 4f })
+        paint.typeface = regular
+        paint.textSize = 40f
+        paint.color = Color.BLACK
+        val dateStr = "${now.get(Calendar.MONTH) + 1}月${now.get(Calendar.DAY_OF_MONTH)}日 週${WEEK[now.get(Calendar.DAY_OF_WEEK) - 1]}"
+        cv.drawText(dateStr, x, H - 84f, paint)
         if (batStr.isNotEmpty()) cv.drawText(batStr, W - x - paint.measureText(batStr), H - 84f, paint)
     }
 

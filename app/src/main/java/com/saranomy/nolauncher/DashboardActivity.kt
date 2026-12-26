@@ -107,6 +107,7 @@ class DashboardActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
     private val themePrefs by lazy { HomeThemePrefs(this) }
     private val bookshelfPrefs by lazy { BookshelfPrefs(this) }
+    private val authorBookshelfPrefs by lazy { AuthorBookshelfPrefs(this) }
     private val panelPrefs by lazy { DevicePanelPrefs(this) }
     private val rocCalendarRepo by lazy { RocCalendarRepository(this) }
     private val standbyGalleryRepo by lazy {
@@ -138,6 +139,10 @@ class DashboardActivity : ComponentActivity() {
     private var bsWallpaperEnabled by mutableStateOf(true)
     private var bsWallpaperBitmap by mutableStateOf<ImageBitmap?>(null)
     private var bsRecentPkgs by mutableStateOf(emptyList<String>())
+    private var authorBooks by mutableStateOf(emptyList<LocalBookItem>())
+    private var hasStorageAccess by mutableStateOf(true)
+    private var preferredReaderPkg by mutableStateOf("")
+    private var rssBusy by mutableStateOf(false)
     private var activeThemeId by mutableStateOf(HomeThemeRegistry.ID_CLASSIC)
     private var fontChoice by mutableStateOf(AppFontChoice.SYSTEM)
     private var fullscreenEnabled by mutableStateOf(false)
@@ -154,6 +159,14 @@ class DashboardActivity : ComponentActivity() {
     private var grayscaleIcons by mutableStateOf(false)
     private var clockJob: Job? = null
     private var appDiscoveryJob: Job? = null
+    private var workspaceRefreshJob: Job? = null
+
+    private data class WorkspaceSnapshot(
+        val recentBooks: List<RecentBookUi>,
+        val wallpaper: ImageBitmap?,
+        val recentPackages: List<String>,
+        val localBooks: List<LocalBookItem>
+    )
     private val rocInFlight = mutableMapOf<Int, Job>()
     private val rocGeneration = mutableMapOf<Int, Long>()
     private val rocLastAttempt = mutableMapOf<Int, Long>()
@@ -192,6 +205,7 @@ class DashboardActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        preferredReaderPkg = authorBookshelfPrefs.preferredReaderPkg
         if (savedInstanceState == null) {
             deskWidget.cancel()
             deskWidget.ensureDefault()
@@ -322,6 +336,10 @@ class DashboardActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForegroundWindowFocused = true
+        hasStorageAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else true
         now = ZonedDateTime.now()
         refreshDeviceStatus()
         val launcherPrefs = LauncherPrefs(this)
@@ -340,15 +358,20 @@ class DashboardActivity : ComponentActivity() {
         }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
         refreshAppsInventory()
-        refreshWorkspaceAndBookshelfData()
         syncReadingAndStandbyInBackground()
+    }
+
+    override fun onPause() {
+        isForegroundWindowFocused = false
+        super.onPause()
     }
 
     private fun refreshWorkspaceAndBookshelfData() {
         val appCtx = applicationContext
         val installedPkgs = apps.mapTo(HashSet()) { it.packageName }
-        scope.launch {
-            val (books, wallBmp, recentPkgs) = withContext(Dispatchers.IO) {
+        workspaceRefreshJob?.cancel()
+        workspaceRefreshJob = scope.launch {
+            val snap = withContext(Dispatchers.IO) {
                 val loadedBooks = WorkstationStore.loadRecentBooks(appCtx, installedPkgs)
                 val wallItem = standbyGalleryRepo.findItemById(standbyGalleryRepo.activeId)
                     ?: standbyGalleryRepo.listItems().firstOrNull()
@@ -356,11 +379,18 @@ class DashboardActivity : ComponentActivity() {
                     standbyGalleryRepo.loadThumbnail(wallItem, maxWidth = 900)?.asImageBitmap()
                 } else null
                 val recents = bookshelfPrefs.queryRecentPackages(appCtx, packageName)
-                Triple(loadedBooks, wall, recents)
+                val localBooks = LocalBookshelfScanner.scanBooks(appCtx, authorBookshelfPrefs)
+                WorkspaceSnapshot(
+                    recentBooks = loadedBooks,
+                    wallpaper = wall,
+                    recentPackages = recents,
+                    localBooks = localBooks
+                )
             }
-            wsRecentBooks = books
-            bsWallpaperBitmap = wallBmp
-            bsRecentPkgs = recentPkgs
+            wsRecentBooks = snap.recentBooks
+            bsWallpaperBitmap = snap.wallpaper
+            bsRecentPkgs = snap.recentPackages
+            authorBooks = snap.localBooks
         }
     }
 
@@ -399,6 +429,7 @@ class DashboardActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        isForegroundWindowFocused = hasFocus
         if (hasFocus) {
             applySystemBarsMode(window, window.decorView, fullscreenEnabled)
         }
@@ -938,6 +969,89 @@ class DashboardActivity : ComponentActivity() {
                     onCleanMemory = ::trimMemoryAndNotify,
                     onPowerSleep = ::sleepDeviceOrOpenGallery,
                     onLaunchApp = ::openApp
+                )
+            }
+            HomeThemeRegistry.ID_AUTHOR_SHELF -> {
+                val installedReaders = remember(apps) {
+                    apps.filter { it.packageName in BookshelfRules.READING_PACKAGES }
+                        .map { it.packageName to it.label }
+                }
+                MinimalistBookshelfHome(
+                    now = now,
+                    batteryPct = batteryPct,
+                    batteryCharging = batteryCharging,
+                    wifiConnected = wifiConnected,
+                    hasStorageAccess = hasStorageAccess,
+                    books = authorBooks,
+                    installedReaderApps = installedReaders,
+                    preferredReaderPkg = preferredReaderPkg,
+                    rssBusy = rssBusy,
+                    onRequestStorageAccess = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            runCatching {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                        android.net.Uri.parse("package:$packageName")
+                                    )
+                                )
+                            }.onFailure {
+                                runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                            }
+                        }
+                    },
+                    onSelectPreferredReader = { pkg ->
+                        preferredReaderPkg = pkg
+                        authorBookshelfPrefs.preferredReaderPkg = pkg
+                    },
+                    onOpenBook = { book ->
+                        authorBookshelfPrefs.recordOpened(book.path)
+                        if (!LocalBookshelfScanner.openBookFile(this@DashboardActivity, book, preferredReaderPkg)) {
+                            message("找不到可開啟此格式（${book.ext}）的閱讀器 App。")
+                        }
+                        refreshWorkspaceAndBookshelfData()
+                    },
+                    onRefreshLibrary = ::refreshWorkspaceAndBookshelfData,
+                    onFetchMorningRss = {
+                        if (!rssBusy) {
+                            rssBusy = true
+                            scope.launch {
+                                val msg = withContext(Dispatchers.IO) {
+                                    val dir = WirelessTransferService.resolveBooksDir(applicationContext)
+                                    val feed = MorningRssEpubBuilder.PRESET_FEEDS.first()
+                                    val articles = runCatching {
+                                        MorningRssEpubBuilder.fetchFeedArticles(feed.url)
+                                    }.getOrDefault(emptyList())
+                                    if (articles.isEmpty()) {
+                                        "無法抓取今日晨報（請確認 Wi-Fi 連線）"
+                                    } else {
+                                        val rssDate = java.time.LocalDate.now()
+                                        dir.mkdirs()
+                                        val dst = java.io.File(dir, "[晨報]-${feed.title}-$rssDate.epub")
+                                        val tmp = java.io.File(dir, ".rss-digest.tmp")
+                                        val epubBytes = MorningRssEpubBuilder.buildEpub(feed.title, articles, rssDate)
+                                        tmp.writeBytes(epubBytes)
+                                        if (!tmp.renameTo(dst)) {
+                                            tmp.copyTo(dst, overwrite = true)
+                                            tmp.delete()
+                                        }
+                                        "已更新今日晨報（${articles.size} 篇）：${dst.name}"
+                                    }
+                                }
+                                rssBusy = false
+                                message(msg)
+                                refreshWorkspaceAndBookshelfData()
+                            }
+                        }
+                    },
+                    onOpenTransferTools = { showTransferTools = true },
+                    onOpenThemeSettings = { showThemeSettings = true },
+                    onFullRefresh = {
+                        if (!EinkController.fullRefresh()) {
+                            message("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
+                        }
+                    },
+                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) }
                 )
             }
             else -> {
@@ -1519,5 +1633,10 @@ class DashboardActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        @Volatile
+        var isForegroundWindowFocused: Boolean = false
     }
 }

@@ -3,6 +3,23 @@
 All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019/molauncher`) will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-26
+
+### Added & Improved
+- **新增「主題 6 · 極簡作者書架」（`LocalBookshelfScanner.kt`、`MinimalistBookshelfHome.kt`、`HomeTheme.kt`、`DashboardActivity.kt`、`AndroidManifest.xml`、`book_file_paths.xml`）**：
+  - 掃描 `/sdcard/Books`、`/sdcard/Download` 與 App 專屬書庫中的 `.epub`/`.pdf`/`.txt`/`.cbz`/`.mobi`/`.azw3`（先蒐集候選並依最近閱讀／修改時間排序再取上限，避免超過 350 冊時漏掃新書），支援 `[類別]-書名-作者` 檔名規則與 EPUB OPF `<dc:title>`／`<dc:creator>` 中繼資料解析（改用 SHA-256 鍵值快取並限制 XML 讀取大小，避免 `hashCode()` 碰撞與記憶體過載）。
+  - 提供大字體極簡 E-Ink 書架版面（遵從 `docs/EINK_DESIGN.md` 純黑無閃爍規範）、頂部「一鍵繼續閱讀」大卡、Android 11+ 所有檔案存取授權提示、依作者分組／全部清單切換、離線注音首碼快篩列（`ㄅㄆㄇ...`）、即時搜尋（收合自動清除）、預設閱讀器選擇，以及透過精簡白名單 `FileProvider` 安全以 KOReader／Readest／momoBOOK 開啟本地書籍。
+- **新增免 Root SystemUI 休眠封面對應與 KOReader 外掛（`RootTweaks.kt`、`momobook/koreader/molauncher_standby.koplugin/`）**：
+  - `RootTweaks.publishViaSystemUiBroadcast` 支援於無 Root 時將待機圖寫入 `/storage/emulated/0/openbookcover/` 並發送 `com.moan.set_cover_wallpaper` 廣播給 `com.android.systemui`，作為 `publishStandbyFile` 之備援路徑。
+  - 新增純淨實作的選配 KOReader 外掛 `momobook/koreader/molauncher_standby.koplugin/`（`_meta.lua`、`main.lua`），於開書與休眠時自動將目前書籍封面（無封面則自動排版 `[類別] + 書名 + 作者 + 閱讀中` 標題頁）同步為 momoBOOK 休眠畫面（修正 `ffi.NULL` 檢查、`PushLocalFrame`/`PopLocalFrame` JNI 參照管理與 `BlitBuffer` 釋放）。
+- **EPUB 內嵌字型清理與「RSS 晨報一鍵打包 EPUB」（`EpubFontStripper.kt`、`MorningRssEpubBuilder.kt`、`WirelessTransferService.kt`）**：
+  - `EpubFontStripper` 可於無線傳書上傳 `.epub` 時清除寫死的 `font-family` 與 `@font-face`（預設勾選，保留原本 XHTML 結構與 `mimetype` STORED），安全解析含 HTML 實體引號（`&quot;`）之行內樣式並略過 CSS 自訂變數與非 UTF-8 編碼檔案，同時檢查累計解壓上限與重複項目防 Zip Bomb／OOM。
+  - `MorningRssEpubBuilder` 與區網 `/rss` 端點支援一鍵抓取台灣新聞／科學等預設 RSS 或自訂 `https://` RSS/Atom 來源打包為 `[晨報]-標題-日期.epub` 存入書庫（採用公網 IP 釘選與停用自動重導向防 SSRF），主題 6 亦可直接一鍵原子寫入抓取更新。
+- **Podcast／電台「聆聽中」待機卡與接 USB 開機防搶焦點補丁（`ReadingStandbyRenderer.kt`、`EinkTuningDialogs.kt`、`DashAlarmReceiver.kt`）**：
+  - `ReadingStandbyRenderer` 新增 `audio`（聆聽中）待機卡片樣式，支援顯示目前設定之頻道／單集名稱與本機音訊播放狀態；`EinkTuningDialogs` 同步收整待機樣式為 3+2 排按鈕。
+  - `DashAlarmReceiver` 於 `BOOT_COMPLETED` 確認本程式為單一預設 HOME、已具備可執行 `su` 且主畫面目前未取得前景視窗焦點（`DashboardActivity.isForegroundWindowFocused`）時透過 `su` 導回桌面，避免接 USB 開機時被原廠 USB 選單遮蔽。
+- **補齊單元測試與修正審查項目（`Theme6AndEpubRssTest.kt`、`HomeTheme888Test.kt`）**：涵蓋 EPUB 字型 CSS 清理（含實體引號／自訂變數／非 UTF-8 防護）、RSS XML 解析與 SSRF 阻擋、`[類別]-書名-作者` 與 OPF 中繼資料／SHA-256／注音首碼篩選及主題 6 註冊測試，並串行化 `DashboardActivity` 背景書庫掃描避免重複讀取與競態覆寫。
+
 ## 2026-12-25
 
 ### Added & Improved
