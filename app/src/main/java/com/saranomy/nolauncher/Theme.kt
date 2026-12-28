@@ -53,6 +53,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 private val JetBrainsMonoFontFamily by lazy {
     FontFamily(
@@ -70,21 +72,35 @@ private fun bundledCjkFallbackFamily(resId: Int): FontFamily = FontFamily(
     Font(resId, FontWeight.Bold)
 )
 
-private val cachedCompositeFamilies = mutableMapOf<AppFontChoice, FontFamily>()
+private val cachedCompositeFamilies = ConcurrentHashMap<Pair<AppFontChoice, String>, FontFamily>()
+
+private fun buildBundledCjkResId(choice: AppFontChoice): Int = when (choice) {
+    AppFontChoice.HUNINN -> R.font.huninn
+    AppFontChoice.IANSUI -> R.font.iansui
+    AppFontChoice.SYSTEM, AppFontChoice.CUSTOM -> 0
+}
 
 /**
  * Pairs crisp JetBrains Mono for Latin/digits with the selected CJK typeface.
  * On API 29+, Typeface.CustomFallbackBuilder combines multi-weight JetBrains Mono
- * with bundled SIL OFL CJK fonts before falling back to system fonts.
+ * with bundled SIL OFL CJK fonts or a user-selected local TTF/OTF before system fallback.
  */
-fun resolveAppFontFamily(context: Context, choice: AppFontChoice): FontFamily {
-    cachedCompositeFamilies[choice]?.let { return it }
-    val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && choice != AppFontChoice.SYSTEM) {
-        val cjkResId = when (choice) {
-            AppFontChoice.HUNINN -> R.font.huninn
-            AppFontChoice.IANSUI -> R.font.iansui
-            AppFontChoice.SYSTEM -> 0
-        }
+fun resolveAppFontFamily(
+    context: Context,
+    choice: AppFontChoice,
+    customFontPath: String? = null
+): FontFamily {
+    val customFile = if (choice == AppFontChoice.CUSTOM) {
+        LocalCustomFontCatalog.resolveReadableFontFile(customFontPath)
+    } else null
+    val cacheKey = choice to (customFile?.absolutePath ?: "")
+    cachedCompositeFamilies[cacheKey]?.let { return it }
+
+    val cjkResId = buildBundledCjkResId(choice)
+    val resolved = if (choice == AppFontChoice.SYSTEM || (choice == AppFontChoice.CUSTOM && customFile == null)) {
+        // Multi-weight JetBrains Mono handles Latin/digits and automatically falls back to system NotoSansCJK.
+        JetBrainsMonoFontFamily
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         runCatching {
             val res = context.resources
             val monoBuilder = NativeFontFamily.Builder(
@@ -111,41 +127,57 @@ fun resolveAppFontFamily(context: Context, choice: AppFontChoice): FontFamily {
                         .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
                         .build()
                 )
-            val cjkBuilder = NativeFontFamily.Builder(
+            val cjkFont = if (customFile != null) {
+                NativeFont.Builder(customFile)
+                    .setWeight(NativeFontStyle.FONT_WEIGHT_NORMAL)
+                    .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                    .build()
+            } else {
                 NativeFont.Builder(res, cjkResId)
                     .setWeight(NativeFontStyle.FONT_WEIGHT_NORMAL)
                     .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
                     .build()
-            )
+            }
+            val cjkBuilder = NativeFontFamily.Builder(cjkFont)
             val nativeTypeface = NativeTypeface.CustomFallbackBuilder(monoBuilder.build())
                 .addCustomFallback(cjkBuilder.build())
                 .setSystemFallback("sans-serif")
                 .build()
             FontFamily(Typeface(nativeTypeface))
         }.getOrElse {
-            bundledCjkFallbackFamily(cjkResId)
+            if (customFile != null) {
+                runCatching { FontFamily(Font(customFile, FontWeight.Normal)) }.getOrElse { JetBrainsMonoFontFamily }
+            } else {
+                bundledCjkFallbackFamily(cjkResId)
+            }
         }
-    } else if (choice == AppFontChoice.SYSTEM) {
-        // Multi-weight JetBrains Mono handles Latin/digits and automatically falls back to system NotoSansCJK.
-        JetBrainsMonoFontFamily
+    } else if (customFile != null) {
+        runCatching { FontFamily(Font(customFile, FontWeight.Normal)) }.getOrElse { JetBrainsMonoFontFamily }
     } else {
-        val cjkResId = if (choice == AppFontChoice.HUNINN) R.font.huninn else R.font.iansui
         bundledCjkFallbackFamily(cjkResId)
     }
-    cachedCompositeFamilies[choice] = resolved
+    cachedCompositeFamilies[cacheKey] = resolved
     return resolved
 }
 
-private val cachedNativeTypefaces = java.util.concurrent.ConcurrentHashMap<Pair<AppFontChoice, Boolean>, NativeTypeface>()
+private val cachedNativeTypefaces = ConcurrentHashMap<Triple<AppFontChoice, Boolean, String>, NativeTypeface>()
 
 /**
  * Resolves and caches a native Android [NativeTypeface] pairing JetBrains Mono for Latin/digits
  * with the user's chosen CJK font (or system sans-serif), for Canvas renderers like
- * [ReadingStandbyRenderer]. Single-weight bundled CJK fonts (Huninn/Iansui) never receive
+ * [ReadingStandbyRenderer]. Single-weight CJK fonts (Huninn/Iansui/custom) never receive
  * synthetic bold to comply with E-Ink typography guidelines (docs/EINK_DESIGN.md).
  */
-fun resolveNativeAppTypeface(context: Context, choice: AppFontChoice, bold: Boolean): NativeTypeface {
-    val cacheKey = choice to bold
+fun resolveNativeAppTypeface(
+    context: Context,
+    choice: AppFontChoice,
+    bold: Boolean,
+    customFontPath: String? = null
+): NativeTypeface {
+    val customFile = if (choice == AppFontChoice.CUSTOM) {
+        LocalCustomFontCatalog.resolveReadableFontFile(customFontPath)
+    } else null
+    val cacheKey = Triple(choice, bold, customFile?.absolutePath ?: "")
     cachedNativeTypefaces[cacheKey]?.let { return it }
     val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val monoWeight = if (bold) NativeFontStyle.FONT_WEIGHT_BOLD else NativeFontStyle.FONT_WEIGHT_NORMAL
@@ -159,16 +191,16 @@ fun resolveNativeAppTypeface(context: Context, choice: AppFontChoice, bold: Bool
                     .build()
             ).build()
             val builder = NativeTypeface.CustomFallbackBuilder(monoFamily)
-            val cjkResId = when (choice) {
-                AppFontChoice.HUNINN -> R.font.huninn
-                AppFontChoice.IANSUI -> R.font.iansui
-                AppFontChoice.SYSTEM -> 0
-            }
-            if (cjkResId != 0) {
-                // Bundled CJK fonts are single-weight; register at target weight without calling
-                // Typeface.create(..., BOLD) so Skia does not apply synthetic bold stroke distortion.
-                val cjkFamily = NativeFontFamily.Builder(
+            val cjkResId = buildBundledCjkResId(choice)
+            if (customFile != null || cjkResId != 0) {
+                // Single-weight CJK fonts are registered at target weight without synthetic bold distortion.
+                val cjkFontBuilder = if (customFile != null) {
+                    NativeFont.Builder(customFile)
+                } else {
                     NativeFont.Builder(res, cjkResId)
+                }
+                val cjkFamily = NativeFontFamily.Builder(
+                    cjkFontBuilder
                         .setWeight(monoWeight)
                         .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
                         .build()
@@ -188,6 +220,10 @@ fun resolveNativeAppTypeface(context: Context, choice: AppFontChoice, bold: Bool
                 NativeTypeface.DEFAULT,
                 if (bold && choice == AppFontChoice.SYSTEM) NativeTypeface.BOLD else NativeTypeface.NORMAL
             )
+        }
+    } else if (customFile != null) {
+        runCatching { NativeTypeface.createFromFile(customFile) }.getOrElse {
+            NativeTypeface.create(NativeTypeface.DEFAULT, NativeTypeface.NORMAL)
         }
     } else {
         NativeTypeface.create(
@@ -275,6 +311,7 @@ fun applySystemBarsMode(window: Window, view: View, fullscreen: Boolean) {
 fun NoLauncherTheme(
     fullscreen: Boolean = false,
     fontChoice: AppFontChoice = AppFontChoice.SYSTEM,
+    customFontPath: String? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -286,7 +323,9 @@ fun NoLauncherTheme(
             }
         }
     }
-    val family = remember(context, fontChoice) { resolveAppFontFamily(context, fontChoice) }
+    val family = remember(context, fontChoice, customFontPath) {
+        resolveAppFontFamily(context, fontChoice, customFontPath)
+    }
     val typography = remember(family) { typographyWithFont(family) }
     MaterialTheme(
         colorScheme = EInkColorScheme,

@@ -3,6 +3,13 @@
 All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019/molauncher`) will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-29
+
+### Added & Improved
+- **「主題 → 字體外觀」新增自訂本地字型（`/sdcard/Fonts/`）支援（`HomeTheme.kt`、`Theme.kt`、`Theme888Dialogs.kt`、`DashboardActivity.kt`、`NoLauncher.kt`、`ReadingStandbyRenderer.kt`、`HomeTheme888Test.kt`）**：
+  - `AppFontChoice` 新增 `CUSTOM`（「自訂字型＋JetBrains Mono」），並新增 `LocalCustomFontCatalog` 掃描裝置 `/sdcard/Fonts/`、`/sdcard/fonts/` 與 `/sdcard/koreader/fonts/` 內之 `.ttf`／`.otf` 字型檔（自動去重並依名稱排序），讓使用者可於不將非 OFL 字型打包進 APK 的前提下，直接在桌面主題、全部 App 與動態待機卡即時套用本地字型（例如 `777jf金萱那提2.0半糖-twp.otf`）。
+  - `resolveAppFontFamily` 與 `resolveNativeAppTypeface` 改以 `(AppFontChoice, customFontPath)` 為快取鍵值並沿用 `EINK_DESIGN.md` 無合成粗體規範；「字體外觀」分頁改為 2×2 網格並提供一鍵授權「所有檔案存取」與本地字型清單點選。
+
 ## 2026-12-26
 
 ### Added & Improved
@@ -19,6 +26,9 @@ All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019
   - `ReadingStandbyRenderer` 新增 `audio`（聆聽中）待機卡片樣式，支援顯示目前設定之頻道／單集名稱與本機音訊播放狀態；`EinkTuningDialogs` 同步收整待機樣式為 3+2 排按鈕。
   - `DashAlarmReceiver` 於 `BOOT_COMPLETED` 確認本程式為單一預設 HOME、已具備可執行 `su` 且主畫面目前未取得前景視窗焦點（`DashboardActivity.isForegroundWindowFocused`）時透過 `su` 導回桌面，避免接 USB 開機時被原廠 USB 選單遮蔽。
 - **補齊單元測試與修正審查項目（`Theme6AndEpubRssTest.kt`、`HomeTheme888Test.kt`）**：涵蓋 EPUB 字型 CSS 清理（含實體引號／自訂變數／非 UTF-8 防護）、RSS XML 解析與 SSRF 阻擋、`[類別]-書名-作者` 與 OPF 中繼資料／SHA-256／注音首碼篩選及主題 6 註冊測試，並串行化 `DashboardActivity` 背景書庫掃描避免重複讀取與競態覆寫。
+
+### Docs
+- **新增彩色版 momoBOOK 改機完成後新主人使用指南連結（`README.md`）**：於「相關文件與授權條款」補上已完成改機＋microG 之彩色版新主人上手指南（David888 Wiki 公開分享頁），說明 Aurora Store 下載書城、6 種主題／彩色圖示與調校、無線傳書及避坑守則。
 
 ## 2026-12-25
 

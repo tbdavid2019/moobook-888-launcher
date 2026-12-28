@@ -145,6 +145,7 @@ class DashboardActivity : ComponentActivity() {
     private var rssBusy by mutableStateOf(false)
     private var activeThemeId by mutableStateOf(HomeThemeRegistry.ID_CLASSIC)
     private var fontChoice by mutableStateOf(AppFontChoice.SYSTEM)
+    private var customFontPath by mutableStateOf<String?>(null)
     private var fullscreenEnabled by mutableStateOf(false)
     private var prophetSlots by mutableStateOf(emptyList<String>())
     private var prophetUseLineArt by mutableStateOf(true)
@@ -226,6 +227,7 @@ class DashboardActivity : ComponentActivity() {
         bsRecentPkgs = bookshelfPrefs.queryRecentPackages(this, packageName)
         activeThemeId = themePrefs.activeThemeId
         fontChoice = themePrefs.fontChoice
+        customFontPath = themePrefs.customFontPath
         fullscreenEnabled = themePrefs.isFullscreen(HomeThemeRegistry.resolve(activeThemeId))
         prophetSlots = themePrefs.loadProphetSlots()
         prophetUseLineArt = themePrefs.prophetUseLineArt
@@ -261,7 +263,13 @@ class DashboardActivity : ComponentActivity() {
                 editingProphetToken = null
             }
         })
-        setContent { NoLauncherTheme(fullscreen = fullscreenEnabled, fontChoice = fontChoice) { Desk() } }
+        setContent {
+            NoLauncherTheme(
+                fullscreen = fullscreenEnabled,
+                fontChoice = fontChoice,
+                customFontPath = customFontPath
+            ) { Desk() }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -340,6 +348,8 @@ class DashboardActivity : ComponentActivity() {
         hasStorageAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else true
+        fontChoice = themePrefs.fontChoice
+        customFontPath = themePrefs.customFontPath
         now = ZonedDateTime.now()
         refreshDeviceStatus()
         val launcherPrefs = LauncherPrefs(this)
@@ -1086,6 +1096,8 @@ class DashboardActivity : ComponentActivity() {
             Theme888SettingsDialog(
                 activeTheme = activeTheme,
                 fontChoice = fontChoice,
+                customFontPath = customFontPath,
+                hasStorageAccess = hasStorageAccess,
                 resolvedPanel = resolvedPanel,
                 fullscreenEnabled = fullscreenEnabled,
                 grayscaleIcons = grayscaleIcons,
@@ -1096,6 +1108,26 @@ class DashboardActivity : ComponentActivity() {
                 onSelectFontChoice = { choice ->
                     fontChoice = choice
                     themePrefs.fontChoice = choice
+                },
+                onSelectCustomFont = { path ->
+                    customFontPath = path
+                    themePrefs.customFontPath = path
+                    fontChoice = AppFontChoice.CUSTOM
+                    themePrefs.fontChoice = AppFontChoice.CUSTOM
+                },
+                onRequestStorageAccess = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        runCatching {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    android.net.Uri.parse("package:$packageName")
+                                )
+                            )
+                        }.onFailure {
+                            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                        }
+                    }
                 },
                 onToggleFullscreen = { enabled ->
                     fullscreenEnabled = enabled

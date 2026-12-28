@@ -103,5 +103,28 @@ class HomeTheme888Test {
         assertEquals(AppFontChoice.SYSTEM, AppFontChoice.resolve("unknown_font"))
         assertEquals(AppFontChoice.HUNINN, AppFontChoice.resolve("huninn"))
         assertEquals(AppFontChoice.IANSUI, AppFontChoice.resolve("iansui"))
+        assertEquals(AppFontChoice.CUSTOM, AppFontChoice.resolve("custom"))
+    }
+
+    @Test fun customFontCatalogScansValidFontsAndDeduplicates() {
+        val dirA = java.nio.file.Files.createTempDirectory("fonts_a").toFile()
+        val dirB = java.nio.file.Files.createTempDirectory("fonts_b").toFile()
+        try {
+            val otf = java.io.File(dirA, "777jf金萱那提2.0半糖-twp.otf").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val ttf = java.io.File(dirB, "AlphaFont.ttf").apply { writeBytes(byteArrayOf(4, 5)) }
+            java.io.File(dirA, "empty.ttf").writeBytes(byteArrayOf())
+            java.io.File(dirA, "notes.txt").writeText("ignored")
+
+            val list = LocalCustomFontCatalog.listCustomFonts(listOf(dirA.absolutePath, dirA.absolutePath, dirB.absolutePath))
+            assertEquals(listOf("777jf金萱那提2.0半糖-twp", "AlphaFont"), list.map { it.displayName })
+            assertEquals(otf.absolutePath, LocalCustomFontCatalog.resolveReadableFontFile(otf.absolutePath)?.absolutePath)
+            assertEquals(ttf.absolutePath, LocalCustomFontCatalog.resolveReadableFontFile(ttf.absolutePath)?.absolutePath)
+            assertEquals(null, LocalCustomFontCatalog.resolveReadableFontFile(java.io.File(dirA, "empty.ttf").absolutePath))
+            assertEquals(null, LocalCustomFontCatalog.resolveReadableFontFile(java.io.File(dirA, "notes.txt").absolutePath))
+            assertEquals("777jf金萱那提2.0半糖-twp", LocalCustomFontCatalog.displayNameForPath(otf.absolutePath))
+        } finally {
+            dirA.deleteRecursively()
+            dirB.deleteRecursively()
+        }
     }
 }

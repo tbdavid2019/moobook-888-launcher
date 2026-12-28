@@ -226,6 +226,7 @@ moobook-888-launcher/
 ## 相關文件與授權條款
 
 - [momoBOOK 開放式改機標準手冊](momobook/README.md) ｜ [電子紙設計與字型最佳實踐](docs/EINK_DESIGN.md)
+- [彩色版 momoBOOK（已完成改機＋microG）新主人使用指南（外站 Wiki）](https://wiki.david888.com/share/5aIvGY)
 - [一般設定說明](docs/SETUP.md) ｜ [測試方式與限制](docs/TESTING.md) ｜ [隱私與權限](docs/PRIVACY.md) ｜ [公開內容範圍](docs/PUBLICATION.md)
 - [CHANGELOG.md](CHANGELOG.md)
 - 整體衍生作品採 **[GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later）](LICENSE)** 授權散布。

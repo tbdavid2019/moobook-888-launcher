@@ -54,11 +54,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 @Composable
 fun Theme888SettingsDialog(
     activeTheme: HomeThemeSpec,
     fontChoice: AppFontChoice,
+    customFontPath: String?,
+    hasStorageAccess: Boolean,
     resolvedPanel: PanelType?,
     fullscreenEnabled: Boolean,
     grayscaleIcons: Boolean,
@@ -67,6 +70,8 @@ fun Theme888SettingsDialog(
     bookshelfWallpaperEnabled: Boolean,
     onSelectTheme: (HomeThemeSpec) -> Unit,
     onSelectFontChoice: (AppFontChoice) -> Unit,
+    onSelectCustomFont: (String) -> Unit,
+    onRequestStorageAccess: () -> Unit,
     onToggleFullscreen: (Boolean) -> Unit,
     onToggleGrayscaleIcons: (Boolean) -> Unit,
     onToggleProphetLineArt: (Boolean) -> Unit,
@@ -272,46 +277,142 @@ fun Theme888SettingsDialog(
                 }
 
                 1 -> {
+                    val customFonts = remember(hasStorageAccess, fontChoice, customFontPath) {
+                        LocalCustomFontCatalog.listCustomFonts()
+                    }
                     Text("介面字體（英數 JetBrains Mono）", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AppFontChoice.entries.forEach { choice ->
-                            val selectedFont = choice == fontChoice
-                            val shortLabel = when (choice) {
-                                AppFontChoice.SYSTEM -> "系統黑體"
-                                AppFontChoice.HUNINN -> "粉圓圓體"
-                                AppFontChoice.IANSUI -> "芫荽手寫"
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .border(
-                                        width = if (selectedFont) 2.dp else 1.dp,
-                                        color = if (selectedFont) Color.Black else Color(0xFF888888),
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
-                                    .selectable(
-                                        selected = selectedFont,
-                                        role = Role.RadioButton,
-                                        onClick = { onSelectFontChoice(choice) }
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AppFontChoice.entries.chunked(2).forEach { rowChoices ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = if (selectedFont) "● $shortLabel" else shortLabel,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Black,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                rowChoices.forEach { choice ->
+                                    val selectedFont = choice == fontChoice
+                                    val shortLabel = when (choice) {
+                                        AppFontChoice.SYSTEM -> "系統黑體"
+                                        AppFontChoice.HUNINN -> "粉圓圓體"
+                                        AppFontChoice.IANSUI -> "芫荽手寫"
+                                        AppFontChoice.CUSTOM -> "自訂字型"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = if (selectedFont) 2.dp else 1.dp,
+                                                color = if (selectedFont) Color.Black else Color(0xFF666666),
+                                                shape = RoundedCornerShape(8.dp)
+                                            )
+                                            .selectable(
+                                                selected = selectedFont,
+                                                role = Role.RadioButton,
+                                                onClick = {
+                                                    if (choice == AppFontChoice.CUSTOM &&
+                                                        LocalCustomFontCatalog.resolveReadableFontFile(customFontPath) == null &&
+                                                        customFonts.isNotEmpty()
+                                                    ) {
+                                                        onSelectCustomFont(customFonts.first().path)
+                                                    } else {
+                                                        onSelectFontChoice(choice)
+                                                    }
+                                                }
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (selectedFont) "● $shortLabel" else shortLabel,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                     Text(fontChoice.subtitle, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
+
+                    if (fontChoice == AppFontChoice.CUSTOM || customFonts.isNotEmpty() || !hasStorageAccess) {
+                        val activeCustomValid = LocalCustomFontCatalog.resolveReadableFontFile(customFontPath)
+                        val activeLabel = if (activeCustomValid != null) {
+                            LocalCustomFontCatalog.displayNameForPath(activeCustomValid.absolutePath)
+                        } else {
+                            "尚未選擇（請從下方點選）"
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color.Black, RoundedCornerShape(8.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "本地自訂字型（/sdcard/Fonts/ · 目前：$activeLabel）",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                            if (!hasStorageAccess) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.5.dp, Color.Black, RoundedCornerShape(6.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onRequestStorageAccess
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "授權「所有檔案存取」以讀取 /sdcard/Fonts/",
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                }
+                            } else if (customFonts.isEmpty()) {
+                                Text(
+                                    text = "未偵測到字型檔，請將 .ttf 或 .otf 放入 /sdcard/Fonts/ 或 /sdcard/koreader/fonts/",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF1A1A1A)
+                                )
+                            } else {
+                                customFonts.forEach { entry ->
+                                    val isCurrent = fontChoice == AppFontChoice.CUSTOM &&
+                                        activeCustomValid?.absolutePath?.equals(entry.path, ignoreCase = true) == true
+                                    val mbText = String.format(Locale.US, "%.1f MB", entry.sizeBytes / (1024f * 1024f))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(
+                                                width = if (isCurrent) 2.dp else 1.dp,
+                                                color = if (isCurrent) Color.Black else Color(0xFF888888),
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = { onSelectCustomFont(entry.path) }
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = (if (isCurrent) "● " else "") + "${entry.displayName}（$mbText）",
+                                            fontSize = 14.5.sp,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                            color = Color.Black,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     HorizontalDivider(color = Color(0xFFCCCCCC))
 

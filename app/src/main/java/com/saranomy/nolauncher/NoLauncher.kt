@@ -102,6 +102,7 @@ class NoLauncher : ComponentActivity() {
     private val themePrefs by lazy { HomeThemePrefs(this) }
     private lateinit var appChangeReceiver: AppChangeReceiver
     private var fontChoice by mutableStateOf(AppFontChoice.SYSTEM)
+    private var customFontPath by mutableStateOf<String?>(null)
 
     private var allApps by mutableStateOf(listOf<AppItem>())
     private var visibleApps by mutableStateOf(listOf<AppItem>())
@@ -166,7 +167,7 @@ class NoLauncher : ComponentActivity() {
         }
 
         setContent {
-            NoLauncherTheme(fontChoice = fontChoice) {
+            NoLauncherTheme(fontChoice = fontChoice, customFontPath = customFontPath) {
                 LauncherScreen()
             }
         }
@@ -176,6 +177,7 @@ class NoLauncher : ComponentActivity() {
         super.onResume()
         self = this
         fontChoice = themePrefs.fontChoice
+        customFontPath = themePrefs.customFontPath
         load(forceRefresh = false)
     }
 
@@ -211,6 +213,7 @@ class NoLauncher : ComponentActivity() {
 
     private fun syncPrefsToState() {
         fontChoice = themePrefs.fontChoice
+        customFontPath = themePrefs.customFontPath
         columns = prefs.columns
         rowsPerPage = prefs.rowsPerPage
         showBorders = prefs.showBorders

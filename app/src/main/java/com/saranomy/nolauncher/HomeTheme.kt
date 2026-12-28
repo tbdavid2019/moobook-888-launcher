@@ -3,6 +3,7 @@ package com.saranomy.nolauncher
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -78,11 +79,72 @@ object HomeThemeRegistry {
 enum class AppFontChoice(val id: String, val label: String, val subtitle: String) {
     SYSTEM("system", "系統黑體＋JetBrains Mono（預設）", "英文數字採 JetBrains Mono，中文採系統清晰黑體"),
     HUNINN("huninn", "粉圓圓體＋JetBrains Mono", "英文數字採 JetBrains Mono，中文採 jf open 粉圓 2.1（OFL）"),
-    IANSUI("iansui", "芫荽手寫風＋JetBrains Mono", "英文數字採 JetBrains Mono，中文採芫荽體（類翩翩風，OFL）");
+    IANSUI("iansui", "芫荽手寫風＋JetBrains Mono", "英文數字採 JetBrains Mono，中文採芫荽體（類翩翩風，OFL）"),
+    CUSTOM("custom", "自訂字型＋JetBrains Mono", "英文數字採 JetBrains Mono，中文套用 /sdcard/Fonts/ 自訂字型");
 
     companion object {
         fun resolve(id: String?): AppFontChoice =
             entries.firstOrNull { it.id == id } ?: SYSTEM
+    }
+}
+
+data class CustomFontEntry(
+    val path: String,
+    val fileName: String,
+    val displayName: String,
+    val sizeBytes: Long
+)
+
+/**
+ * Discovers and validates user-supplied `.ttf` / `.otf` fonts from standard device font folders
+ * without bundling non-OFL fonts inside the APK.
+ */
+object LocalCustomFontCatalog {
+    val DEFAULT_DIRS = listOf(
+        "/storage/emulated/0/Fonts",
+        "/storage/emulated/0/fonts",
+        "/storage/emulated/0/koreader/fonts"
+    )
+    private val SUPPORTED_EXT = setOf("ttf", "otf")
+
+    fun resolveReadableFontFile(path: String?): File? {
+        val clean = path?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        val file = File(clean)
+        val ext = file.extension.lowercase(Locale.ROOT)
+        if (!file.isFile || !file.canRead() || file.length() <= 0L || ext !in SUPPORTED_EXT) {
+            return null
+        }
+        return file
+    }
+
+    fun displayNameForPath(path: String?): String {
+        val name = path?.trim()?.takeIf { it.isNotEmpty() }?.let { File(it).nameWithoutExtension }.orEmpty()
+        return name.ifBlank { "未選擇" }
+    }
+
+    fun listCustomFonts(dirs: List<String> = DEFAULT_DIRS): List<CustomFontEntry> {
+        val seenKeys = HashSet<String>()
+        val result = ArrayList<CustomFontEntry>()
+        for (dirPath in dirs) {
+            val dir = File(dirPath)
+            if (!dir.isDirectory || !dir.canRead()) continue
+            val files = dir.listFiles() ?: continue
+            for (file in files) {
+                val ext = file.extension.lowercase(Locale.ROOT)
+                if (!file.isFile || !file.canRead() || file.length() <= 0L || ext !in SUPPORTED_EXT) continue
+                val key = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath).lowercase(Locale.ROOT)
+                if (seenKeys.add(key)) {
+                    result += CustomFontEntry(
+                        path = file.absolutePath,
+                        fileName = file.name,
+                        displayName = file.nameWithoutExtension.ifBlank { file.name },
+                        sizeBytes = file.length()
+                    )
+                }
+            }
+        }
+        return result.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
     }
 }
 
@@ -247,6 +309,7 @@ class HomeThemePrefs(context: Context) {
     companion object {
         private const val KEY_ACTIVE_THEME = "active_theme_id"
         private const val KEY_FONT_CHOICE = "app_font_choice"
+        private const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
         private const val KEY_FULLSCREEN_PREFIX = "fullscreen_"
         private const val KEY_PROPHET_SLOTS = "prophet_slots"
         private const val KEY_PROPHET_LINE_ART = "prophet_line_art"
@@ -263,6 +326,13 @@ class HomeThemePrefs(context: Context) {
     var fontChoice: AppFontChoice
         get() = AppFontChoice.resolve(prefs.getString(KEY_FONT_CHOICE, AppFontChoice.SYSTEM.id))
         set(value) = prefs.edit().putString(KEY_FONT_CHOICE, value.id).apply()
+
+    var customFontPath: String?
+        get() = prefs.getString(KEY_CUSTOM_FONT_PATH, null)?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) = prefs.edit().apply {
+            val clean = value?.trim().orEmpty()
+            if (clean.isEmpty()) remove(KEY_CUSTOM_FONT_PATH) else putString(KEY_CUSTOM_FONT_PATH, clean)
+        }.apply()
 
     fun isFullscreen(theme: HomeThemeSpec): Boolean {
         val key = KEY_FULLSCREEN_PREFIX + theme.id

@@ -126,9 +126,11 @@ object ReadingStandbyRenderer {
             val cv = Canvas(baseBmp)
             cv.drawColor(Color.WHITE)
 
-            val fontChoice = runCatching { HomeThemePrefs(context).fontChoice }.getOrDefault(AppFontChoice.SYSTEM)
-            val regular = resolveNativeAppTypeface(context, fontChoice, bold = false)
-            val bold = resolveNativeAppTypeface(context, fontChoice, bold = true)
+            val themePrefs = runCatching { HomeThemePrefs(context) }.getOrNull()
+            val fontChoice = themePrefs?.fontChoice ?: AppFontChoice.SYSTEM
+            val customFontPath = themePrefs?.customFontPath
+            val regular = resolveNativeAppTypeface(context, fontChoice, bold = false, customFontPath = customFontPath)
+            val bold = resolveNativeAppTypeface(context, fontChoice, bold = true, customFontPath = customFontPath)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 typeface = regular
