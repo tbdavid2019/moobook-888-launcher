@@ -189,4 +189,19 @@ class EinkTuningAndEpubTest {
         assertEquals(20, nums[22])
         assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), nums.takeLast(7))
     }
+
+    @Test fun colorTuningPresetsAndStepClampingWork() {
+        val balanced = EinkController.COLOR_PRESETS.first { it.id == "no_backlight" }
+        assertEquals(85, balanced.saturation)
+        assertEquals(64, balanced.luminance)
+        assertEquals(68, balanced.depth)
+
+        val state = ColorSettingsState(saturation = 85, luminance = 64, depth = 68)
+        assertTrue(state.matches(balanced))
+        assertFalse(state.matches(EinkController.COLOR_PRESETS.first { it.id == "factory" }))
+
+        assertEquals(0, EinkController.stepColorValue(2, -5))
+        assertEquals(100, EinkController.stepColorValue(98, 5))
+        assertEquals(86, EinkController.stepColorValue(85, 1))
+    }
 }

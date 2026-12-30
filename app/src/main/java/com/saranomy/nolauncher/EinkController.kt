@@ -52,11 +52,53 @@ data class EinkAppRow(
     }
 }
 
+data class ColorTuningPreset(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val saturation: Int,
+    val luminance: Int,
+    val depth: Int
+) {
+    companion object {
+        val FACTORY = ColorTuningPreset(
+            id = "factory",
+            label = "原廠預設 (80/60/70)",
+            subtitle = "系統出廠平衡參數",
+            saturation = 80,
+            luminance = 60,
+            depth = 70
+        )
+        val NO_BACKLIGHT_BALANCED = ColorTuningPreset(
+            id = "no_backlight",
+            label = "無背光平衡 (85/64/68)",
+            subtitle = "關前光最舒服：補償灰底、淡色不洗白、深色陰影不糊",
+            saturation = 85,
+            luminance = 64,
+            depth = 68
+        )
+        val VIVID_COMIC = ColorTuningPreset(
+            id = "vivid",
+            label = "漫畫增豔 (90/62/75)",
+            subtitle = "繪本／漫畫色彩更飽和跳出",
+            saturation = 90,
+            luminance = 62,
+            depth = 75
+        )
+        val ALL: List<ColorTuningPreset> = listOf(FACTORY, NO_BACKLIGHT_BALANCED, VIVID_COMIC)
+
+        fun stepValue(current: Int, delta: Int): Int = (current + delta).coerceIn(0, 100)
+    }
+}
+
 data class ColorSettingsState(
     val saturation: Int,
     val luminance: Int,
     val depth: Int
-)
+) {
+    fun matches(preset: ColorTuningPreset): Boolean =
+        saturation == preset.saturation && luminance == preset.luminance && depth == preset.depth
+}
 
 /**
  * Remembers each app's original row in Moaan's SystemUI `einksettings` table before first edit,
@@ -84,7 +126,7 @@ class EinkOriginalStore(context: Context) {
 }
 
 object EinkController {
-    val TABLE_URI: Uri = Uri.parse("content://com.android.systemui.eink/einksettings")
+    val TABLE_URI: Uri by lazy { Uri.parse("content://com.android.systemui.eink/einksettings") }
 
     private val ALLOWED_COLOR_PROPS = setOf(
         "persist.sys.mogu.color_saturation",
@@ -145,17 +187,26 @@ object EinkController {
         depth = DevicePanelPrefs.sysProp("persist.sys.mogu.color_depth").toIntOrNull() ?: 70
     )
 
+    val COLOR_PRESETS: List<ColorTuningPreset> get() = ColorTuningPreset.ALL
+
+    fun stepColorValue(current: Int, delta: Int): Int = ColorTuningPreset.stepValue(current, delta)
+
+    fun applyColorPreset(preset: ColorTuningPreset, triggerFullRefresh: Boolean = true): Boolean {
+        val a = setWhitelistedProperty("persist.sys.mogu.color_saturation", preset.saturation.toString())
+        val b = setWhitelistedProperty("persist.sys.mogu.color_luminance", preset.luminance.toString())
+        val c = setWhitelistedProperty("persist.sys.mogu.color_depth", preset.depth.toString())
+        if (a && b && c && triggerFullRefresh) {
+            fullRefresh()
+        }
+        return a && b && c
+    }
+
     fun setColorParam(key: String, value: Int): Boolean {
         if (key !in ALLOWED_COLOR_PROPS) return false
         return setWhitelistedProperty(key, value.coerceIn(0, 100).toString())
     }
 
-    fun resetColorDefaults(): Boolean {
-        val a = setWhitelistedProperty("persist.sys.mogu.color_saturation", "80")
-        val b = setWhitelistedProperty("persist.sys.mogu.color_luminance", "60")
-        val c = setWhitelistedProperty("persist.sys.mogu.color_depth", "70")
-        return a && b && c
-    }
+    fun resetColorDefaults(): Boolean = applyColorPreset(COLOR_PRESETS.first(), triggerFullRefresh = false)
 
     fun getGlobalMode(context: Context): Int = runCatching {
         Settings.Global.getInt(context.contentResolver, "moan_eink_mode", -1)

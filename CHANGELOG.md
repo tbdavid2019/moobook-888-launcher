@@ -3,6 +3,14 @@
 All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019/molauncher`) will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-30
+
+### Added & Improved
+- **彩色版（Kaleido 3）無背光平衡預設組與即時微調介面（`EinkController.kt`、`EinkTuningDialogs.kt`、`DashboardActivity.kt`、`momotune.sh`、`EinkTuningAndEpubTest.kt`）**：
+  - `EinkController` 新增 `ColorTuningPreset` 與 **「無背光平衡 (85/64/68)」** 預設組（飽和度 `85`／亮度 `64`／深度 `68`，並保留「原廠 `80/60/70`」與「漫畫增豔 `90/62/75`」），套用後自動觸發全螢幕刷新（`fullRefresh()`）。
+  - `EinkTuningDialogs` 彩色專區新增可展開的 **`-5 / -1 / +1 / +5` 三參數微調面板**（飽和度／亮度／深度）與即時建議值提示，以及「立即全刷檢視效果」按鈕與系統快捷列「對比度（`9–11`）」微調說明。
+  - 主題 5 彩色顯示切換（`DashboardActivity.toggleBookshelfDisplayMode`）與 [`momotune.sh`](momobook/scripts/momotune.sh) `color balanced|vivid|default` 同步支援輪替與觸發全刷，並於 `EinkTuningAndEpubTest` 補齊單元測試。
+
 ## 2026-12-29
 
 ### Added & Improved

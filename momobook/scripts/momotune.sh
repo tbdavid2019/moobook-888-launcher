@@ -175,11 +175,22 @@ cmd_color() {
     saturation) eink_set persist.sys.mogu.color_saturation "$2" ;;
     luminance) eink_set persist.sys.mogu.color_luminance "$2" ;;
     depth) eink_set persist.sys.mogu.color_depth "$2" ;;
+    balanced)
+      eink_set persist.sys.mogu.color_saturation 85
+      eink_set persist.sys.mogu.color_luminance 64
+      eink_set persist.sys.mogu.color_depth 68
+      cmd_full ;;
+    vivid)
+      eink_set persist.sys.mogu.color_saturation 90
+      eink_set persist.sys.mogu.color_luminance 62
+      eink_set persist.sys.mogu.color_depth 75
+      cmd_full ;;
     default)
       eink_set persist.sys.mogu.color_saturation 80
       eink_set persist.sys.mogu.color_luminance 60
-      eink_set persist.sys.mogu.color_depth 70 ;;
-    *) die "用法：color saturation|luminance|depth <0-100> 或 color default" ;;
+      eink_set persist.sys.mogu.color_depth 70
+      cmd_full ;;
+    *) die "用法：color saturation|luminance|depth <0-100> 或 color balanced|vivid|default" ;;
   esac
   echo "彩色參數已更新"
 }
@@ -309,7 +320,7 @@ momotune $VERSION — momoBOOK 黑白／彩色通用電子紙調校
   app <套件名> ghost <1-1000>|default      單一 App 每 N 次局刷全刷一次
   full                                     立即全螢幕刷新一次
   light auto on|off                        開啟原廠隱藏的自動調光＋色溫（需重開機）
-  color saturation|luminance|depth <0-100> 彩色參數（僅彩色版，原廠 80/60/70）
+  color saturation|luminance|depth <0-100> 彩色參數（僅彩色版；支援 balanced / vivid / default）
   contrast <32-128>|default                RKCFA 彩色對比（僅彩色版，需 root，推薦 80）
   fast on|off                              翻頁加速（需 root：CPU>=1104MHz / GPU>=600MHz）
   hyread-fix on|off                        修復 HyRead 搭配 Cromite WebView 繪本閃退

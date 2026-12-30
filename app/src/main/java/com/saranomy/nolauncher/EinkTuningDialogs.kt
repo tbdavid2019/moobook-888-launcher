@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -289,22 +290,52 @@ fun EinkTuningDialog(
                 HorizontalDivider(color = Color(0xFFCCCCCC))
                 SectionTitle("彩色電子紙調校（Kaleido 3 專屬）")
                 Text(
-                    "目前彩色參數（免 Root）：飽和度 ${colorState.saturation} · 亮度 ${colorState.luminance} · 深度 ${colorState.depth}",
+                    "目前彩色（免 Root）：飽和度 ${colorState.saturation} · 亮度 ${colorState.luminance} · 深度 ${colorState.depth}",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.Black
+                )
+                val factoryPreset = EinkController.COLOR_PRESETS[0]
+                val balancedPreset = EinkController.COLOR_PRESETS[1]
+                val vividPreset = EinkController.COLOR_PRESETS[2]
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(factoryPreset, vividPreset).forEach { preset ->
+                        ChipButton(preset.label, colorState.matches(preset), Modifier.weight(1f)) {
+                            val ok = EinkController.applyColorPreset(preset, triggerFullRefresh = true)
+                            onMessage(if (ok) "已套用「${preset.label}」並全刷" else "僅於墨案系統環境生效")
+                            tick++
+                        }
+                    }
+                }
+                ChoiceTile(
+                    title = balancedPreset.label,
+                    subtitle = balancedPreset.subtitle,
+                    selected = colorState.matches(balancedPreset)
+                ) {
+                    val ok = EinkController.applyColorPreset(balancedPreset, triggerFullRefresh = true)
+                    onMessage(if (ok) "已套用「${balancedPreset.label}」並全刷" else "僅於墨案系統環境生效")
+                    tick++
+                }
+                ColorFineTunePanel(
+                    colorState = colorState,
+                    onAdjust = { key, label, nextVal ->
+                        val ok = EinkController.setColorParam(key, nextVal)
+                        if (!ok) {
+                            onMessage("設定 $label 失敗（僅於墨案系統環境生效）")
+                        }
+                        tick++
+                    },
+                    onFullRefresh = {
+                        if (!EinkController.fullRefresh()) {
+                            onMessage("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
+                        }
+                    }
+                )
+                Text(
+                    "💡 快捷列「彩色模式」另含系統對比度（原廠 9）：無背光平衡推薦 10（字更黑粗 11、暗部清透 9）。",
                     fontSize = 13.5.sp,
                     color = Color(0xFF1A1A1A)
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChipButton("原廠 (80/60/70)", colorState.saturation == 80 && colorState.luminance == 60 && colorState.depth == 70, Modifier.weight(1f)) {
-                        EinkController.resetColorDefaults()
-                        tick++
-                    }
-                    ChipButton("閱讀增豔 (90/62/75)", colorState.saturation == 90 && colorState.luminance == 62, Modifier.weight(1f)) {
-                        EinkController.setColorParam("persist.sys.mogu.color_saturation", 90)
-                        EinkController.setColorParam("persist.sys.mogu.color_luminance", 62)
-                        EinkController.setColorParam("persist.sys.mogu.color_depth", 75)
-                        tick++
-                    }
-                }
                 Text("RKCFA 彩色對比（需 Root，盲測建議 80，原廠 64）：", fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(64 to "原廠 64", 80 to "80 (推薦)", 96 to "96 (銳利)").forEach { (valInt, label) ->
@@ -1167,4 +1198,91 @@ private fun StandbyBarcodeEditor(
         }
     }
 }
+
+@Composable
+private fun ColorFineTunePanel(
+    colorState: ColorSettingsState,
+    onAdjust: (key: String, label: String, nextVal: Int) -> Unit,
+    onFullRefresh: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val params = listOf(
+        Triple("persist.sys.mogu.color_saturation", "色彩飽和度" to "無背光建議 85（鮮豔 90–92）", colorState.saturation),
+        Triple("persist.sys.mogu.color_luminance", "色彩亮度" to "無背光建議 64（偏暗 68–72）", colorState.luminance),
+        Triple("persist.sys.mogu.color_depth", "色彩深度" to "無背光建議 68（防暗部發悶）", colorState.depth)
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Color.Black, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "細調飽和度／亮度／深度（-5 / -1 / +1 / +5）",
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (expanded) "收合" else "展開微調",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black
+            )
+        }
+        if (expanded) {
+            params.forEach { (key, titles, current) ->
+                val (label, hint) = titles
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("$label：$current", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text(hint, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(-5 to "-5", -1 to "-1", 1 to "+1", 5 to "+5").forEach { (delta, btnLabel) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.2.dp, Color.Black, RoundedCornerShape(6.dp))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        onAdjust(key, label, EinkController.stepColorValue(current, delta))
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(btnLabel, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                            }
+                        }
+                    }
+                }
+            }
+            ChipButton("微調完成 · 立即全刷檢視效果", false, Modifier.fillMaxWidth()) {
+                onFullRefresh()
+            }
+        }
+    }
+}
+
 

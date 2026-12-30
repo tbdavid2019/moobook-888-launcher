@@ -555,18 +555,14 @@ class DashboardActivity : ComponentActivity() {
     private fun toggleBookshelfDisplayMode() {
         if (resolvedPanel == PanelType.COLOR) {
             val cur = EinkController.readColorSettings()
-            val boost = cur.saturation < 88
-            val ok = if (boost) {
-                EinkController.setColorParam("persist.sys.mogu.color_saturation", 90) &&
-                    EinkController.setColorParam("persist.sys.mogu.color_luminance", 62) &&
-                    EinkController.setColorParam("persist.sys.mogu.color_depth", 75)
-            } else {
-                EinkController.resetColorDefaults()
+            val presets = EinkController.COLOR_PRESETS
+            val next = when {
+                cur.matches(presets[0]) -> presets[1]
+                cur.matches(presets[1]) -> presets[2]
+                else -> presets[0]
             }
-            message(
-                if (ok) (if (boost) "已切換彩色閱讀增豔模式" else "已切回彩色原廠模式")
-                else "彩色切換失敗（非墨案系統環境）"
-            )
+            val ok = EinkController.applyColorPreset(next, triggerFullRefresh = true)
+            message(if (ok) "已切換彩色：${next.label}" else "彩色切換失敗（非墨案系統環境）")
         } else {
             if (!EinkController.fullRefresh()) {
                 message("無法觸發全螢幕刷新（非墨案 eink 服務環境）")
