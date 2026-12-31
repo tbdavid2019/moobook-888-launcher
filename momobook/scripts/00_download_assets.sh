@@ -3,7 +3,7 @@
 # reading apps (KOReader, Readest, EinkBro), and optional microG packages.
 #
 # Usage:
-#   ./momobook/scripts/00_download_assets.sh [--with-microg]
+#   ./momobook/scripts/00_download_assets.sh [--with-microg] [--koreader-tw | --koreader-upstream]
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 
@@ -13,11 +13,20 @@ require_cmd unzip
 require_cmd git
 
 WITH_MICROG=0
+KOREADER_ARG=""
 for arg in "$@"; do
   case "$arg" in
     --with-microg) WITH_MICROG=1 ;;
+    --koreader-tw)
+      [ "$KOREADER_ARG" != "upstream" ] || die "--koreader-tw 與 --koreader-upstream 不可同時指定"
+      KOREADER_ARG="tw"
+      ;;
+    --koreader-upstream)
+      [ "$KOREADER_ARG" != "tw" ] || die "--koreader-tw 與 --koreader-upstream 不可同時指定"
+      KOREADER_ARG="upstream"
+      ;;
     -h|--help)
-      echo "Usage: $0 [--with-microg]"
+      echo "Usage: $0 [--with-microg] [--koreader-tw | --koreader-upstream]"
       exit 0
       ;;
     *) die "未知參數：$arg" ;;
@@ -68,9 +77,20 @@ print(pkgs[0]["versionCode"] if pkgs else d.get("suggestedVersionCode", 77))
 download_file "https://f-droid.org/repo/com.aurora.store_${AURORA_VER}.apk" \
   "$DOWNLOADS_DIR/apks/com.aurora.store_${AURORA_VER}.apk"
 
-# 5. Open-source E-Ink & reading apps (KOReader, Readest, EinkBro)
-KOREADER_URL="$(github_release_asset_url "koreader/koreader" "latest" '^koreader-android-arm64-.*\.apk$')"
-download_file "$KOREADER_URL" "$DOWNLOADS_DIR/apks/$(basename "$KOREADER_URL")"
+# 5. Open-source E-Ink & reading apps (KOReader TW / upstream fallback, Readest, EinkBro)
+resolve_koreader_release "${KOREADER_ARG:-${KOREADER_FLAVOR:-auto}}"
+KOREADER_DEST="$DOWNLOADS_DIR/apks/$(basename "$KOREADER_RESOLVED_URL")"
+download_file "$KOREADER_RESOLVED_URL" "$KOREADER_DEST"
+if [ -s "$KOREADER_DEST" ]; then
+  shopt -s nullglob
+  for old_ko in "$DOWNLOADS_DIR/apks/"koreader-android-*.apk; do
+    if [ "$old_ko" != "$KOREADER_DEST" ]; then
+      log_info "移除舊版／不同分支 KOReader APK（避免簽章衝突）：$(basename "$old_ko")"
+      rm -f "$old_ko"
+    fi
+  done
+  shopt -u nullglob
+fi
 
 READEST_URL="$(github_release_asset_url "readest/readest" "latest" '^Readest_.*_arm64\.apk$' '\.sig$')"
 download_file "$READEST_URL" "$DOWNLOADS_DIR/apks/$(basename "$READEST_URL")"

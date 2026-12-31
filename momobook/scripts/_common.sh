@@ -245,3 +245,136 @@ verify_android_boot_magic() {
     die "檔案 $img 檔頭不是 ANDROID!（實際為 '$magic'），可能未解除 32MB 0xCC 遮蔽，禁止繼續！"
   fi
 }
+
+# Parse GitHub release JSON from stdin and emit pipe-separated metadata:
+#   tag_name|published_date|age_days|asset_url
+parse_github_release_asset() {
+  local pattern="$1"
+  local exclude="${2:-}"
+  local now_iso="${3:-}"
+  python3 -c '
+import datetime, json, re, sys
+
+pattern = sys.argv[1]
+exclude = sys.argv[2]
+now_iso = sys.argv[3]
+
+data = json.load(sys.stdin)
+tag = (data.get("tag_name") or "").strip()
+published_at = (data.get("published_at") or data.get("created_at") or "").strip()
+
+age_days = -1
+pub_date = ""
+if published_at:
+    pub_dt = datetime.datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+    pub_date = pub_dt.astimezone(datetime.timezone.utc).strftime("%Y-%m-%d")
+    if now_iso:
+        now_dt = datetime.datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+    else:
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+    age_days = max(0, int((now_dt - pub_dt).total_seconds() // 86400))
+
+matched_url = ""
+for asset in data.get("assets", []):
+    name = asset.get("name", "")
+    if re.search(pattern, name) and (not exclude or not re.search(exclude, name)):
+        matched_url = asset.get("browser_download_url", "")
+        break
+
+if not matched_url:
+    sys.exit(1)
+
+print(f"{tag}|{pub_date}|{age_days}|{matched_url}")
+' "$pattern" "$exclude" "$now_iso"
+}
+
+# Resolve KOReader ARM64 APK release:
+#   Default (auto): prefer aminztw/koreader-tw; if latest release is older than
+#   KOREADER_TW_MAX_AGE_DAYS (default: 60 days / ~2 months) or unavailable,
+#   automatically fall back to upstream koreader/koreader.
+resolve_koreader_release() {
+  local flavor="${1:-${KOREADER_FLAVOR:-auto}}"
+  local max_age_days="${KOREADER_TW_MAX_AGE_DAYS:-60}"
+  local tw_repo="${KOREADER_TW_REPO:-aminztw/koreader-tw}"
+  local upstream_repo="${KOREADER_UPSTREAM_REPO:-koreader/koreader}"
+  local now_iso="${KOREADER_NOW_ISO:-}"
+
+  case "$max_age_days" in
+    ''|*[!0-9]*) die "KOREADER_TW_MAX_AGE_DAYS 必須為非負整數（目前為 '${max_age_days}'）" ;;
+  esac
+
+  KOREADER_RESOLVED_URL=""
+  KOREADER_RESOLVED_REPO=""
+  KOREADER_RESOLVED_TAG=""
+  KOREADER_RESOLVED_DATE=""
+  KOREADER_RESOLVED_AGE_DAYS=""
+  KOREADER_RESOLVED_FLAVOR=""
+
+  local meta=""
+  if [ "$flavor" = "auto" ] || [ "$flavor" = "tw" ]; then
+    local tw_json=""
+    if [ -n "${KOREADER_TW_JSON_FILE:-}" ]; then
+      tw_json="$(cat "$KOREADER_TW_JSON_FILE" 2>/dev/null || true)"
+    else
+      tw_json="$(curl -fsSL "https://api.github.com/repos/${tw_repo}/releases/latest" 2>/dev/null || true)"
+    fi
+
+    if [ -n "$tw_json" ]; then
+      meta="$(printf '%s' "$tw_json" | parse_github_release_asset '^koreader-android-arm64-v.*\.apk$' '' "$now_iso" 2>/dev/null || true)"
+      if [ -z "$meta" ]; then
+        meta="$(printf '%s' "$tw_json" | parse_github_release_asset '^koreader-android-arm64-.*\.apk$' '' "$now_iso" 2>/dev/null || true)"
+      fi
+    fi
+
+    if [ -n "$meta" ]; then
+      local old_ifs="$IFS"
+      IFS='|'
+      read -r KOREADER_RESOLVED_TAG KOREADER_RESOLVED_DATE KOREADER_RESOLVED_AGE_DAYS KOREADER_RESOLVED_URL <<EOF
+$meta
+EOF
+      IFS="$old_ifs"
+
+      if [ "$flavor" = "auto" ] && [ -z "$KOREADER_RESOLVED_DATE" ]; then
+        log_warn "${tw_repo} 發行資訊缺少發佈日期，自動換回主線版本 ${upstream_repo}！"
+        KOREADER_RESOLVED_URL=""
+      elif [ "$flavor" = "auto" ] && [ "$KOREADER_RESOLVED_AGE_DAYS" -gt "$max_age_days" ]; then
+        log_warn "${tw_repo} 最新版本（${KOREADER_RESOLVED_TAG}，發佈於 ${KOREADER_RESOLVED_DATE}，距今 ${KOREADER_RESOLVED_AGE_DAYS} 天）已超過 ${max_age_days} 天未更新，自動換回主線版本 ${upstream_repo}！"
+        KOREADER_RESOLVED_URL=""
+      else
+        KOREADER_RESOLVED_REPO="$tw_repo"
+        KOREADER_RESOLVED_FLAVOR="tw"
+        if [ -n "$KOREADER_RESOLVED_AGE_DAYS" ] && [ "$KOREADER_RESOLVED_AGE_DAYS" -gt "$max_age_days" ]; then
+          log_warn "依指定強制使用 ${tw_repo} ${KOREADER_RESOLVED_TAG}（發佈於 ${KOREADER_RESOLVED_DATE}，距今 ${KOREADER_RESOLVED_AGE_DAYS} 天，已超過 ${max_age_days} 天門檻）。"
+        else
+          log_info "使用 KOReader 台灣繁中版：${tw_repo} ${KOREADER_RESOLVED_TAG}（發佈於 ${KOREADER_RESOLVED_DATE}，距今 ${KOREADER_RESOLVED_AGE_DAYS} 天 <= ${max_age_days} 天）"
+        fi
+        return 0
+      fi
+    else
+      if [ "$flavor" = "tw" ]; then
+        die "無法取得 ${tw_repo} 的 ARM64 APK 最新發行版。"
+      fi
+      log_warn "無法取得 ${tw_repo} 最新發行版或找不到 ARM64 APK，自動換回主線版本 ${upstream_repo}！"
+    fi
+  elif [ "$flavor" != "upstream" ]; then
+    die "未知的 KOREADER_FLAVOR='${flavor}'（僅支援 auto、tw、upstream）"
+  fi
+
+  local up_json=""
+  if [ -n "${KOREADER_UPSTREAM_JSON_FILE:-}" ]; then
+    up_json="$(cat "$KOREADER_UPSTREAM_JSON_FILE" 2>/dev/null || true)"
+  else
+    up_json="$(curl -fsSL "https://api.github.com/repos/${upstream_repo}/releases/latest")"
+  fi
+
+  meta="$(printf '%s' "$up_json" | parse_github_release_asset '^koreader-android-arm64-.*\.apk$' '' "$now_iso")" || die "無法取得 ${upstream_repo} 的 ARM64 APK 最新發行版。"
+  local old_ifs="$IFS"
+  IFS='|'
+  read -r KOREADER_RESOLVED_TAG KOREADER_RESOLVED_DATE KOREADER_RESOLVED_AGE_DAYS KOREADER_RESOLVED_URL <<EOF
+$meta
+EOF
+  IFS="$old_ifs"
+  KOREADER_RESOLVED_REPO="$upstream_repo"
+  KOREADER_RESOLVED_FLAVOR="upstream"
+  log_info "使用 KOReader 主線版本：${upstream_repo} ${KOREADER_RESOLVED_TAG}（發佈於 ${KOREADER_RESOLVED_DATE}）"
+}

@@ -3,6 +3,14 @@
 All notable changes to `tbdavid2019/moobook-888-launcher` (formerly `tbdavid2019/molauncher`) will be documented in this file.
 本文件以日期記錄專案的重要變更事件（不使用版號）。
 
+## 2026-12-31
+
+### Added & Improved
+- **KOReader 預設採用台灣繁中版（`aminztw/koreader-tw`）並加入逾兩個月未更新自動回退主線保護（`_common.sh`、`00_download_assets.sh`、`03_install_apps.sh`、`README.md`、`momobook/README.md`）**：
+  - [`_common.sh`](momobook/scripts/_common.sh) 新增 `parse_github_release_asset` 與 `resolve_koreader_release`：預設優先使用 [`aminztw/koreader-tw`](https://github.com/aminztw/koreader-tw)（內建繁中直排標點置中、離線注音、教育部離線辭典、繁中字型管理與開卷文獻庫），並檢查最新正式版發佈日期；若超過 `KOREADER_TW_MAX_AGE_DAYS`（預設 `60` 天，即兩個月）未發佈更新或無法取得 ARM64 APK，自動切換回主線 [`koreader/koreader`](https://github.com/koreader/koreader)，避免分支長期停更。
+  - [`00_download_assets.sh`](momobook/scripts/00_download_assets.sh) 新增 `--koreader-tw` / `--koreader-upstream`（與 `KOREADER_FLAVOR`）指定參數，並於下載新 KOReader APK 後自動清理 `downloads/apks/` 內其他舊版或不同分支之 `koreader-android-*.apk`，防止多 APK 互撞。
+  - [`03_install_apps.sh`](momobook/scripts/03_install_apps.sh) 偵測到 `koreader-android-*.apk` 因台灣版與主線版簽章不同（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`）或版號降級（`INSTALL_FAILED_VERSION_DOWNGRADE`）無法覆蓋安裝時，自動將 `/sdcard/koreader/settings.reader.lua` 與 `settings/` 備份至 `/sdcard/koreader_backup_before_switch/`、卸載舊版 `org.koreader.launcher` 後重新安裝（保留 `/sdcard/koreader/` 書庫與閱讀進度）。
+
 ## 2026-12-30
 
 ### Added & Improved

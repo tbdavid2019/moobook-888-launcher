@@ -17,7 +17,7 @@
   - RK356x Loader／二進位參考：[rockchip-linux/rkbin](https://github.com/rockchip-linux/rkbin)、[Radxa `rk356x_spl_loader_ddr1056_v1.10.111.bin`](https://dl.radxa.com/rock3/images/loader/rock-3b/rk356x_spl_loader_ddr1056_v1.10.111.bin)
   - Root 工具：[topjohnwu/Magisk](https://github.com/topjohnwu/Magisk)（實測 `v30.7`）
   - 系統 WebView 升級：[uazo/cromite](https://github.com/uazo/cromite)（`arm64_SystemWebView.apk`，實測 `v153.0.8010.37`）
-  - 閱讀器與外掛：[koreader/koreader](https://github.com/koreader/koreader)（`v2026.07.1`）、[zoyahav/dropboxsync.koplugin](https://github.com/zoyahav/dropboxsync.koplugin)
+  - 閱讀器與外掛：[aminztw/koreader-tw](https://github.com/aminztw/koreader-tw)（預設台灣繁中直排／注音／辭典版；若超過 60 天未發佈新版則自動換回主線 [koreader/koreader](https://github.com/koreader/koreader)）、[zoyahav/dropboxsync.koplugin](https://github.com/zoyahav/dropboxsync.koplugin)
   - 無 GMS Google Play 客戶端：[Aurora Store（F-Droid `com.aurora.store`）](https://f-droid.org/packages/com.aurora.store/)
   - 輕量開源 GMS 與簽章偽裝：
     - [microg/GmsCore](https://github.com/microg/GmsCore)（`v0.3.18.252432`：`GmsCore` 與 `Companion / FakeStore`）
@@ -54,10 +54,10 @@
 - `tools/`：[moedict2stardict.py](tools/moedict2stardict.py)（萌典轉 KOReader StarDict 繁中辭典）
 - `scripts/`：
   - **自動化執行腳本（依序執行）**：
-    - [00_download_assets.sh](scripts/00_download_assets.sh)：自動下載官方 SPL Loader（並解除 `0xCC`）、Magisk `v30.7`（並解壓核心檔）、Cromite WebView、**Aurora Store（App Store）**、**KOReader**（含 `dropboxsync.koplugin`）、**Readest**、**EinkBro**，及選用 `--with-microg` 套件
+    - [00_download_assets.sh](scripts/00_download_assets.sh)：自動下載官方 SPL Loader（並解除 `0xCC`）、Magisk `v30.7`（並解壓核心檔）、Cromite WebView、**Aurora Store（App Store）**、**KOReader 台灣繁中版（`aminztw/koreader-tw`，超過 60 天未更新自動換回主線 `koreader/koreader`）**（含 `dropboxsync.koplugin`）、**Readest**、**EinkBro**，及選用 `--with-microg` / `--koreader-tw` / `--koreader-upstream` 參數
     - [01_backup_device.sh](scripts/01_backup_device.sh)：驗證 ADB 解鎖、動態槽位與黑白／彩色面板與韌體版本，於 Maskrom 完整備份關鍵分區並驗證 `"ANDROID!"` 與 SHA-256
     - [02_root_and_modules.sh](scripts/02_root_and_modules.sh)：修補實機 `boot`（含 `overlay.d/momo.rc`）、寫回並比對 SHA-256、部署 `/data/adb/magisk/` 與 `momo_open_zram` / `momo_webview`
-    - [03_install_apps.sh](scripts/03_install_apps.sh)：編譯並安裝 `molauncher` 與閱讀 App、設定預設桌面／權限、檢查雙桌面衝突、停用 OTA 與套用 HyRead／Readmoo 修復
+    - [03_install_apps.sh](scripts/03_install_apps.sh)：編譯並安裝 `molauncher` 與閱讀 App（切換台灣版／主線版 KOReader 遇簽章不同時自動備份設定並卸載舊 APK 再裝）、設定預設桌面／權限、檢查雙桌面衝突、停用 OTA 與套用 HyRead／Readmoo 修復
     - [04_install_microg.sh](scripts/04_install_microg.sh)：（選用）安裝 microG + Zygisk / Vector / FakeGApps、綁定 `system/0` 並授予權限與白名單
     - [fix_pairip_installer.sh](scripts/fix_pairip_installer.sh)：（選用）針對 Aurora Store 下載且觸發 PairIP 檢查的 App 以 `-i com.android.vending` 原地覆蓋重裝
     - [momotune.sh](scripts/momotune.sh)：黑白／彩色通用 ADB 電子紙調校腳本（刷新／DPI／全刷／對比／翻頁加速／HyRead 修復／預載精簡）
@@ -126,7 +126,7 @@ which rkdeveloptool
    # 輸出：app/build/outputs/apk/debug/app-debug.apk
    ```
 5. **KOReader / Aurora Store / dropboxsync.koplugin**：
-   - `koreader/koreader` Releases：`koreader-android-arm64-*.apk`
+   - `aminztw/koreader-tw` Releases（預設台灣版，若超過 60 天未更新可改抓 `koreader/koreader` Releases）：`koreader-android-arm64-v*.apk`（兩者不可同時放於 `downloads/apks/`）
    - F-Droid Aurora Store：`https://f-droid.org/repo/com.aurora.store_77.apk`（或最新版）
    - `zoyahav/dropboxsync.koplugin`
 
@@ -263,6 +263,7 @@ adb -s SERIAL reboot
 ```sh
 adb wait-for-device
 # 安裝 Magisk App、molauncher、KOReader、Aurora Store
+# （若從原版與台灣版 koreader-tw 之間切換遇簽章不同，先備份設定再執行 adb -s SERIAL uninstall org.koreader.launcher，/sdcard/koreader 書庫會保留）
 adb -s SERIAL install -r Magisk-v30.7.apk
 adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s SERIAL install -r koreader-android-arm64-*.apk

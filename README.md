@@ -61,7 +61,7 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 
 ```sh
 # 0. 下載官方 SPL Loader（並解除 0xCC）、Magisk v30.7、Cromite WebView、
-#    App Store (Aurora Store)、KOReader (+ Dropbox 外掛)、Readest、EinkBro
+#    App Store (Aurora Store)、KOReader 台灣繁中版（aminztw/koreader-tw，若超過 60 天未更新自動換回主線 koreader/koreader；可加 --koreader-upstream 或 --koreader-tw 指定）、Readest、EinkBro
 ./momobook/scripts/00_download_assets.sh
 # （若確定要執行第 4 步選用 microG / Zygisk / Vector / FakeGApps，改跑下方指令一併下載套件）
 # ./momobook/scripts/00_download_assets.sh --with-microg
@@ -77,7 +77,7 @@ momoBOOK 原廠系統沒有開放一般 Android 的「開發人員選項／USB �
 
 # 3. 編譯 moobook-888-launcher（若 APK 不存在會自動編譯，強制重編請加 --rebuild），
 #    並一次安裝 Aurora Store、Magisk、moobook-888-launcher、KOReader (+ dropboxsync.koplugin)、Readest、EinkBro
-#    （自備單檔 APK 可先放進 downloads/extra_apks/；切勿放入未拆包的 split APK，否則 adb install 會失敗），
+#    （台灣版與主線版 KOReader 套件 ID 同為 org.koreader.launcher 但簽章不同，切換時會自動備份設定並卸載舊版 APK，保留 /sdcard/koreader 書庫與進度；自備單檔 APK 可放進 downloads/extra_apks/）
 #    設 moobook-888-launcher 為預設主畫面、授權小工具綁定、停用原廠 FOTA OTA 更新
 #    （若偵測到多餘第三方 HOME 桌面衝突而中止，保持 USB 偵錯、依指示停用舊桌面後重跑本腳本即可）
 ./momobook/scripts/03_install_apps.sh
@@ -146,10 +146,10 @@ moobook-888-launcher/
 │   │   └── moedict2stardict.py      # 萌典（g0v/moedict-data）轉 KOReader StarDict 繁中辭典腳本
 │   ├── scripts/
 │   │   ├── _common.sh                     # 共用檢查函式（ADB 解鎖、動態槽位、黑白/彩色與韌體版本偵測）
-│   │   ├── 00_download_assets.sh          # 自動下載 Loader/Magisk/WebView/Aurora Store/KOReader/Readest/EinkBro/microG
+│   │   ├── 00_download_assets.sh          # 自動下載 Loader/Magisk/WebView/Aurora Store/KOReader(TW預設+逾60天回退主線)/Readest/EinkBro/microG
 │   │   ├── 01_backup_device.sh            # Maskrom 完整分區備份與 ANDROID! / SHA-256 驗證
 │   │   ├── 02_root_and_modules.sh         # 修補刷回 boot、部署 Magisk 與 momo_open_zram / momo_webview
-│   │   ├── 03_install_apps.sh             # 編譯 moobook-888-launcher 並安裝 App Store 與閱讀 App、授權、停用 OTA 與 HyRead 修復
+│   │   ├── 03_install_apps.sh             # 編譯 moobook-888-launcher 並安裝 App Store 與閱讀 App（含 KOReader 簽章切換處理）、授權、停用 OTA 與 HyRead 修復
 │   │   ├── 04_install_microg.sh           # （選用）一鍵部署 microG + Zygisk / Vector / FakeGApps
 │   │   ├── fix_pairip_installer.sh        # （選用）修正 Aurora Store App 的 Google PairIP 安裝來源檢查
 │   │   ├── momotune.sh                    # 黑白／彩色通用 ADB 電子紙調校腳本（刷新/DPI/全刷/對比/加速/預載精簡）

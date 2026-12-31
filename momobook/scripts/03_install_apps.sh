@@ -48,13 +48,35 @@ adb_s install -r "$LAUNCHER_APK"
 
 # 3. Install downloaded App Store (Aurora Store), Magisk, KOReader, Readest, EinkBro
 shopt -s nullglob
+KO_APKS=("$DOWNLOADS_DIR/apks/"koreader-android-*.apk)
 APKS=("$DOWNLOADS_DIR/apks/"*.apk "$DOWNLOADS_DIR/extra_apks/"*.apk)
 shopt -u nullglob
 [ "${#APKS[@]}" -gt 0 ] || die "找不到 APK，請先執行 ./momobook/scripts/00_download_assets.sh"
+if [ "${#KO_APKS[@]}" -gt 1 ]; then
+  die "偵測到多個 KOReader APK（簽章或版本不同會互撞），請先清理 downloads/apks/koreader-android-*.apk 或重跑 ./momobook/scripts/00_download_assets.sh"
+fi
 
 for apk in "${APKS[@]}"; do
-  log_info "安裝 APK：$(basename "$apk")"
-  adb_s install -r "$apk"
+  apk_name="$(basename "$apk")"
+  log_info "安裝 APK：${apk_name}"
+  install_rc=0
+  install_out="$(adb_s install -r "$apk" 2>&1)" || install_rc=$?
+  printf '%s\n' "$install_out"
+  if [ "$install_rc" -ne 0 ]; then
+    case "$apk_name" in
+      koreader-android-*)
+        if printf '%s' "$install_out" | grep -qE 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|INSTALL_FAILED_VERSION_DOWNGRADE|signatures do not match'; then
+          log_warn "偵測到裝置已安裝不同簽章或版本相衝的 KOReader（台灣版與主線版切換常見狀況），先備份 /sdcard/koreader 設定並卸載舊版 APK（書庫與閱讀進度保留）..."
+          adb_s shell 'if [ -d /sdcard/koreader ]; then rm -rf /sdcard/koreader_backup_before_switch && mkdir -p /sdcard/koreader_backup_before_switch && ([ ! -f /sdcard/koreader/settings.reader.lua ] || cp /sdcard/koreader/settings.reader.lua /sdcard/koreader_backup_before_switch/) && ([ ! -d /sdcard/koreader/settings ] || cp -r /sdcard/koreader/settings /sdcard/koreader_backup_before_switch/); fi' || true
+          adb_s shell "am force-stop org.koreader.launcher" >/dev/null 2>&1 || true
+          adb_s uninstall org.koreader.launcher
+          adb_s install "$apk"
+          continue
+        fi
+        ;;
+    esac
+    die "安裝 APK 失敗：${apk_name}（exit=${install_rc}）"
+  fi
 done
 
 # 4. Install KOReader Dropbox sync plugin if present
